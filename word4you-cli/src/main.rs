@@ -50,7 +50,7 @@ Options:
     name = "word4you",
     about = "Learn English words with AI-powered explanations using Google Gemini",
     long_about = INTRO,
-    version = "1.2.0"
+    version = "1.2.1"
 )]
 struct Cli {
     #[command(subcommand)]
