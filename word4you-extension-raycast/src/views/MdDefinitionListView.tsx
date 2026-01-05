@@ -50,11 +50,7 @@ ${error}`}
           }
           actions={
             <ActionPanel>
-              <Action
-                title="Try Again"
-                icon={Icon.RotateClockwise}
-                onAction={() => handleSearch(searchText.trim())}
-              />
+              <Action title="Try Again" icon={Icon.RotateClockwise} onAction={() => handleSearch(searchText.trim())} />
             </ActionPanel>
           }
         />

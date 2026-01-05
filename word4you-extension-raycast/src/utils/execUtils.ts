@@ -1,23 +1,15 @@
-import { execSync, spawnSync, spawn } from "child_process";
-
-// Escape executable path for shell execution
-export function escapeExecutablePath(executablePath: string): string {
-  return executablePath.includes(" ") || executablePath.includes("(")
-    ? `'${executablePath.replace(/'/g, "'\\''")}'`
-    : executablePath;
-}
-
-function escapeArgs(args: string[]): string[] {
-  return args.map((arg) => `"${arg.replace(/"/g, '\\"')}"`);
-}
+import { spawnSync, spawn } from "child_process";
 
 // Clean up error message from CLI output
 function cleanErrorMessage(message: string): string {
-  return message
-    .replace(/\x1b\[[0-9;]*m/g, "") // Remove ANSI color codes
-    .replace(/❌\s*/g, "") // Remove emoji
-    .replace(/^Error:\s*/gim, "") // Remove "Error:" prefix
-    .trim();
+  return (
+    message
+      // eslint-disable-next-line no-control-regex
+      .replace(/\x1b\[[0-9;]*m/g, "") // Remove ANSI color codes
+      .replace(/❌\s*/g, "") // Remove emoji
+      .replace(/^Error:\s*/gim, "") // Remove "Error:" prefix
+      .trim()
+  );
 }
 
 // Execute a CLI command with proper error handling
