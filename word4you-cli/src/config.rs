@@ -38,10 +38,10 @@ impl Config {
         ) = if let Ok(gemini_key) = gemini_api_key {
             // Load all configuration from environment variables
             let gemini_model = env::var("WORD4YOU_GEMINI_MODEL_NAME")
-                .unwrap_or_else(|_| "gemini-2.0-flash-001".to_string());
+                .unwrap_or_else(|_| "gemini-2.5-flash-lite".to_string());
             let qwen_key = env::var("WORD4YOU_QWEN_API_KEY").unwrap_or_else(|_| "".to_string());
             let qwen_model =
-                env::var("WORD4YOU_QWEN_MODEL_NAME").unwrap_or_else(|_| "qwen-turbo".to_string());
+                env::var("WORD4YOU_QWEN_MODEL_NAME").unwrap_or_else(|_| "qwen-flash".to_string());
             let vocab_dir =
                 env::var("WORD4YOU_VOCABULARY_BASE_DIR").unwrap_or_else(|_| "~".to_string());
             let git_enabled = env::var("WORD4YOU_GIT_ENABLED")

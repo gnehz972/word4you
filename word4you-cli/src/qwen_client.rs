@@ -65,7 +65,7 @@ impl AiClient for QwenClient {
         let prompt = prompt_template.replace("[INSERT TEXT HERE]", text);
 
         let request = QwenRequest {
-            model: "qwen-turbo".to_string(), // Default model, can be overridden
+            model: "qwen-flash".to_string(), // Default model, can be overridden
             messages: vec![Message {
                 role: "user".to_string(),
                 content: prompt,
@@ -99,7 +99,7 @@ impl AiClient for QwenClient {
 
     async fn test_connection(&self) -> Result<bool> {
         let request = QwenRequest {
-            model: "qwen-turbo".to_string(),
+            model: "qwen-flash".to_string(),
             messages: vec![Message {
                 role: "user".to_string(),
                 content: "Hello".to_string(),
@@ -136,7 +136,7 @@ mod tests {
 
     #[test]
     fn test_qwen_client_creation() {
-        let client = QwenClient::new("test_api_key".to_string(), "qwen-turbo".to_string());
+        let client = QwenClient::new("test_api_key".to_string(), "qwen-flash".to_string());
 
         assert_eq!(client.api_key, "test_api_key");
         assert_eq!(

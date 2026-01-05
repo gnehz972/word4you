@@ -22,9 +22,9 @@ impl Default for UserConfig {
         Self {
             ai_provider: "gemini".to_string(),
             gemini_api_key: String::new(),
-            gemini_model_name: "gemini-2.0-flash-001".to_string(),
+            gemini_model_name: "gemini-2.5-flash-lite".to_string(),
             qwen_api_key: String::new(),
-            qwen_model_name: "qwen-turbo".to_string(),
+            qwen_model_name: "qwen-flash".to_string(),
             vocabulary_base_dir: "~".to_string(),
             git_enabled: false,
             git_remote_url: None,
@@ -115,7 +115,7 @@ impl ConfigManager {
             gemini_api_key: old_config.gemini_api_key,
             gemini_model_name: old_config.gemini_model_name,
             qwen_api_key: String::new(), // Empty for old configs
-            qwen_model_name: "qwen-turbo".to_string(), // Default value
+            qwen_model_name: "qwen-flash".to_string(), // Default value
             vocabulary_base_dir: old_config.vocabulary_base_dir,
             git_enabled: old_config.git_enabled,
             git_remote_url: old_config.git_remote_url,
@@ -406,7 +406,7 @@ git_remote_url = "https://github.com/user/repo.git"
         assert_eq!(migrated_config.gemini_api_key, "test_key_123");
         assert_eq!(migrated_config.gemini_model_name, "gemini-1.5-flash");
         assert_eq!(migrated_config.qwen_api_key, "");
-        assert_eq!(migrated_config.qwen_model_name, "qwen-turbo");
+        assert_eq!(migrated_config.qwen_model_name, "qwen-flash");
         assert_eq!(migrated_config.vocabulary_base_dir, "~/Documents");
         assert_eq!(migrated_config.git_enabled, true);
         assert_eq!(
