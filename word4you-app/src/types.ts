@@ -1,0 +1,22 @@
+export interface MdDefinition {
+  text: string;
+  pronunciation: string;
+  definition: string;
+  chinese: string;
+  example_en: string;
+  example_zh: string;
+  tip: string;
+  raw_output: string;
+  timestamp: string;
+}
+
+export interface AppSettings {
+  aiProvider: string;
+  geminiApiKey: string;
+  geminiModelName: string;
+  qwenApiKey: string;
+  qwenModelName: string;
+  vocabularyBaseDir: string;
+  gitEnabled: boolean;
+  gitRemoteUrl: string;
+}

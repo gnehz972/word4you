@@ -1,0 +1,91 @@
+.app {
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 20px;
+}
+
+.status {
+  color: #334155;
+}
+
+.error {
+  color: #b91c1c;
+  white-space: pre-wrap;
+}
+
+.panel {
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 16px;
+  margin-top: 16px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.grid label {
+  display: flex;
+  flex-direction: column;
+  font-size: 14px;
+  gap: 6px;
+}
+
+.grid .checkbox {
+  flex-direction: row;
+  align-items: center;
+  margin-top: 24px;
+}
+
+.grid button {
+  grid-column: span 2;
+  width: fit-content;
+  padding: 8px 14px;
+}
+
+.query-bar {
+  display: flex;
+  gap: 10px;
+}
+
+.query-bar input {
+  flex: 1;
+}
+
+input,
+select,
+button {
+  padding: 8px;
+  border: 1px solid #94a3b8;
+  border-radius: 6px;
+  font-size: 14px;
+}
+
+button {
+  cursor: pointer;
+  background: #0f172a;
+  color: #fff;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.hint {
+  color: #475569;
+}
+
+.result {
+  margin-top: 16px;
+}
+
+.result pre {
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  padding: 10px;
+  white-space: pre-wrap;
+}
