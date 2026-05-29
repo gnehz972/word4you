@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::fs;
 use std::path::PathBuf;
 use tauri::AppHandle;
@@ -20,6 +21,25 @@ struct AppSettings {
     git_remote_url: String,
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ImportPreview {
+    source_entries: usize,
+    existing_entries: usize,
+    would_add_entries: usize,
+    would_skip_entries: usize,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ImportExportResult {
+    mode: String,
+    source_entries: usize,
+    affected_entries: usize,
+    skipped_entries: usize,
+    notebook_path: String,
+}
+
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
@@ -33,6 +53,36 @@ impl Default for AppSettings {
             git_remote_url: String::new(),
         }
     }
+}
+
+fn home_dir() -> Result<PathBuf, String> {
+    std::env::var("HOME")
+        .map(PathBuf::from)
+        .map_err(|err| format!("Failed to resolve HOME directory: {err}"))
+}
+
+fn resolve_base_dir(base_dir: &str) -> Result<PathBuf, String> {
+    if base_dir.trim().is_empty() || base_dir == "~" {
+        return home_dir();
+    }
+    if let Some(stripped) = base_dir.strip_prefix("~/") {
+        return Ok(home_dir()?.join(stripped));
+    }
+    Ok(PathBuf::from(base_dir))
+}
+
+fn notebook_path_from_settings(settings: &AppSettings) -> Result<PathBuf, String> {
+    Ok(resolve_base_dir(&settings.vocabulary_base_dir)?
+        .join("word4you")
+        .join("vocabulary_notebook.md"))
+}
+
+fn ensure_notebook_parent_exists(notebook_path: &PathBuf) -> Result<(), String> {
+    let parent = notebook_path
+        .parent()
+        .ok_or_else(|| format!("Notebook path has no parent directory: {}", notebook_path.display()))?;
+    fs::create_dir_all(parent)
+        .map_err(|err| format!("Failed to create notebook parent directory: {err}"))
 }
 
 fn settings_file_path(app: &AppHandle) -> Result<PathBuf, String> {
@@ -106,6 +156,56 @@ fn settings_env(settings: &AppSettings) -> Vec<(String, String)> {
     ]
 }
 
+fn split_sections(content: &str) -> Vec<String> {
+    content
+        .split("\n---\n")
+        .map(str::trim)
+        .filter(|section| !section.is_empty())
+        .map(ToString::to_string)
+        .collect()
+}
+
+fn section_title(section: &str) -> Option<String> {
+    section.lines().next().and_then(|line| {
+        line.strip_prefix("## ")
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(ToString::to_string)
+    })
+}
+
+fn import_preview(existing_content: &str, source_content: &str) -> ImportPreview {
+    let existing_sections = split_sections(existing_content);
+    let source_sections = split_sections(source_content);
+
+    let existing_titles: HashSet<String> = existing_sections
+        .iter()
+        .filter_map(|section| section_title(section))
+        .map(|title| title.to_lowercase())
+        .collect();
+
+    let mut would_add_entries = 0;
+    let mut would_skip_entries = 0;
+
+    for section in &source_sections {
+        let is_existing = section_title(section)
+            .map(|title| existing_titles.contains(&title.to_lowercase()))
+            .unwrap_or(false);
+        if is_existing {
+            would_skip_entries += 1;
+        } else {
+            would_add_entries += 1;
+        }
+    }
+
+    ImportPreview {
+        source_entries: source_sections.len(),
+        existing_entries: existing_sections.len(),
+        would_add_entries,
+        would_skip_entries,
+    }
+}
+
 async fn run_word4you_sidecar(
     app: AppHandle,
     args: Vec<String>,
@@ -145,6 +245,23 @@ fn save_config(app: AppHandle, config: AppSettings) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn get_notebook_path(app: AppHandle) -> Result<String, String> {
+    let settings = read_settings(&app)?;
+    Ok(notebook_path_from_settings(&settings)?.display().to_string())
+}
+
+#[tauri::command]
+fn load_saved_entries(app: AppHandle) -> Result<String, String> {
+    let settings = read_settings(&app)?;
+    let notebook_path = notebook_path_from_settings(&settings)?;
+    if !notebook_path.exists() {
+        return Ok(String::new());
+    }
+    fs::read_to_string(&notebook_path)
+        .map_err(|err| format!("Failed to read notebook file {}: {err}", notebook_path.display()))
+}
+
+#[tauri::command]
 async fn query_word(app: AppHandle, text: String) -> Result<String, String> {
     let settings = read_settings(&app)?;
     run_word4you_sidecar(app, vec!["query".to_string(), text, "--raw".to_string()], settings).await
@@ -154,6 +271,190 @@ async fn query_word(app: AppHandle, text: String) -> Result<String, String> {
 async fn save_entry(app: AppHandle, content: String) -> Result<String, String> {
     let settings = read_settings(&app)?;
     run_word4you_sidecar(app, vec!["save".to_string(), content], settings).await
+}
+
+#[tauri::command]
+async fn delete_entry(app: AppHandle, timestamp: String) -> Result<String, String> {
+    let settings = read_settings(&app)?;
+    run_word4you_sidecar(app, vec!["delete".to_string(), timestamp], settings).await
+}
+
+#[tauri::command]
+async fn update_entry(app: AppHandle, timestamp: String, content: String) -> Result<String, String> {
+    let settings = read_settings(&app)?;
+    run_word4you_sidecar(
+        app,
+        vec![
+            "update".to_string(),
+            timestamp,
+            "--content".to_string(),
+            content,
+        ],
+        settings,
+    )
+    .await
+}
+
+#[tauri::command]
+async fn compose_words(app: AppHandle, word1: String, word2: String) -> Result<String, String> {
+    let settings = read_settings(&app)?;
+    run_word4you_sidecar(app, vec!["compose".to_string(), word1, word2], settings).await
+}
+
+#[tauri::command]
+async fn test_connection(app: AppHandle) -> Result<bool, String> {
+    let settings = read_settings(&app)?;
+    let output = run_word4you_sidecar(app, vec!["test".to_string()], settings).await?;
+    let lower = output.to_lowercase();
+    Ok(lower.contains("successful") && !lower.contains("failed"))
+}
+
+#[tauri::command]
+fn preview_import(app: AppHandle, source_path: String) -> Result<ImportPreview, String> {
+    let settings = read_settings(&app)?;
+    let notebook_path = notebook_path_from_settings(&settings)?;
+    let source_content = fs::read_to_string(&source_path)
+        .map_err(|err| format!("Failed to read source notebook {}: {err}", source_path))?;
+    let existing_content = if notebook_path.exists() {
+        fs::read_to_string(&notebook_path).map_err(|err| {
+            format!(
+                "Failed to read existing notebook {}: {err}",
+                notebook_path.display()
+            )
+        })?
+    } else {
+        String::new()
+    };
+
+    Ok(import_preview(&existing_content, &source_content))
+}
+
+#[tauri::command]
+fn export_notebook(app: AppHandle, destination_path: String) -> Result<ImportExportResult, String> {
+    let settings = read_settings(&app)?;
+    let notebook_path = notebook_path_from_settings(&settings)?;
+    if !notebook_path.exists() {
+        return Err(format!(
+            "Notebook file not found. Expected path: {}",
+            notebook_path.display()
+        ));
+    }
+
+    let source_content = fs::read_to_string(&notebook_path).map_err(|err| {
+        format!(
+            "Failed to read notebook for export {}: {err}",
+            notebook_path.display()
+        )
+    })?;
+    let source_entries = split_sections(&source_content).len();
+
+    let destination = PathBuf::from(destination_path);
+    if let Some(parent) = destination.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|err| format!("Failed to create export parent directory: {err}"))?;
+    }
+    fs::write(&destination, source_content)
+        .map_err(|err| format!("Failed to write export file {}: {err}", destination.display()))?;
+
+    Ok(ImportExportResult {
+        mode: "export".to_string(),
+        source_entries,
+        affected_entries: source_entries,
+        skipped_entries: 0,
+        notebook_path: destination.display().to_string(),
+    })
+}
+
+#[tauri::command]
+fn import_notebook(
+    app: AppHandle,
+    source_path: String,
+    mode: String,
+) -> Result<ImportExportResult, String> {
+    let settings = read_settings(&app)?;
+    let notebook_path = notebook_path_from_settings(&settings)?;
+    ensure_notebook_parent_exists(&notebook_path)?;
+
+    let source_content = fs::read_to_string(&source_path)
+        .map_err(|err| format!("Failed to read import source {}: {err}", source_path))?;
+    let source_sections = split_sections(&source_content);
+    let source_entries_count = source_sections.len();
+
+    let mode_lower = mode.to_lowercase();
+    if mode_lower == "replace" {
+        fs::write(&notebook_path, source_content).map_err(|err| {
+            format!(
+                "Failed to replace notebook file {}: {err}",
+                notebook_path.display()
+            )
+        })?;
+        return Ok(ImportExportResult {
+            mode: mode_lower,
+            source_entries: source_entries_count,
+            affected_entries: source_entries_count,
+            skipped_entries: 0,
+            notebook_path: notebook_path.display().to_string(),
+        });
+    }
+
+    if mode_lower != "merge" {
+        return Err("Import mode must be either 'replace' or 'merge'".to_string());
+    }
+
+    let existing_content = if notebook_path.exists() {
+        fs::read_to_string(&notebook_path).map_err(|err| {
+            format!(
+                "Failed to read existing notebook {}: {err}",
+                notebook_path.display()
+            )
+        })?
+    } else {
+        String::new()
+    };
+    let existing_sections = split_sections(&existing_content);
+
+    let mut existing_titles: HashSet<String> = existing_sections
+        .iter()
+        .filter_map(|section| section_title(section))
+        .map(|title| title.to_lowercase())
+        .collect();
+
+    let mut sections_to_add: Vec<String> = Vec::new();
+    let mut skipped_entries = 0;
+    for section in source_sections {
+        let title = section_title(&section).map(|value| value.to_lowercase());
+        let is_duplicate = title
+            .as_ref()
+            .map(|value| existing_titles.contains(value))
+            .unwrap_or(false);
+        if is_duplicate {
+            skipped_entries += 1;
+            continue;
+        }
+        if let Some(title_key) = title {
+            existing_titles.insert(title_key);
+        }
+        sections_to_add.push(section);
+    }
+    let sections_to_add_count = sections_to_add.len();
+
+    let mut merged_sections: Vec<String> = sections_to_add;
+    merged_sections.extend(existing_sections);
+    let merged_content = if merged_sections.is_empty() {
+        String::new()
+    } else {
+        format!("{}\n", merged_sections.join("\n---\n"))
+    };
+    fs::write(&notebook_path, merged_content)
+        .map_err(|err| format!("Failed to write merged notebook: {err}"))?;
+
+    Ok(ImportExportResult {
+        mode: mode_lower,
+        source_entries: source_entries_count,
+        affected_entries: sections_to_add_count,
+        skipped_entries,
+        notebook_path: notebook_path.display().to_string(),
+    })
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -173,8 +474,17 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             load_config,
             save_config,
+            get_notebook_path,
+            load_saved_entries,
             query_word,
-            save_entry
+            save_entry,
+            delete_entry,
+            update_entry,
+            compose_words,
+            test_connection,
+            preview_import,
+            export_notebook,
+            import_notebook
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

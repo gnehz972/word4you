@@ -10,6 +10,31 @@ export interface MdDefinition {
   timestamp: string;
 }
 
+export interface ComposedSentence {
+  english: string;
+  chinese: string;
+  word1: string;
+  word2: string;
+  raw_output: string;
+}
+
+export interface ImportPreview {
+  sourceEntries: number;
+  existingEntries: number;
+  wouldAddEntries: number;
+  wouldSkipEntries: number;
+}
+
+export interface ImportExportResult {
+  mode: string;
+  sourceEntries: number;
+  affectedEntries: number;
+  skippedEntries: number;
+  notebookPath: string;
+}
+
+export type ImportMode = "replace" | "merge";
+
 export interface AppSettings {
   aiProvider: string;
   geminiApiKey: string;

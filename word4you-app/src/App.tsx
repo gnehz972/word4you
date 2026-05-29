@@ -1,225 +1,243 @@
-import { useEffect, useMemo, useState } from "react";
-import type { FormEvent } from "react";
+import { useEffect, useState } from "react";
 import "./App.css";
-import { loadConfig, queryWord, saveConfig, saveEntry } from "./api";
-import { parseRawMdDefinition } from "./parser";
-import type { AppSettings, MdDefinition } from "./types";
-
-const DEFAULT_SETTINGS: AppSettings = {
-  aiProvider: "gemini",
-  geminiApiKey: "",
-  geminiModelName: "gemini-2.5-flash-lite",
-  qwenApiKey: "",
-  qwenModelName: "qwen-flash",
-  vocabularyBaseDir: "~",
-  gitEnabled: false,
-  gitRemoteUrl: "",
-};
+import {
+  exportNotebook,
+  getNotebookPath,
+  importNotebook,
+  previewImport,
+} from "./api";
+import { AppShell, type AppTab } from "./components/AppShell";
+import { buildComposedSentenceMarkdown } from "./parser";
+import { useCompose } from "./hooks/useCompose";
+import { useDefinitionMutations } from "./hooks/useDefinitionMutations";
+import { useDefinitionSearch } from "./hooks/useDefinitionSearch";
+import { useSavedDefinitions } from "./hooks/useSavedDefinitions";
+import { useSettings } from "./hooks/useSettings";
+import { ComposeView } from "./views/ComposeView";
+import { ImportExportView } from "./views/ImportExportView";
+import { LearnView } from "./views/LearnView";
+import { LibraryView } from "./views/LibraryView";
+import { SettingsView } from "./views/SettingsView";
+import type { ImportExportResult, ImportMode, ImportPreview } from "./types";
 
 function App() {
-  const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
-  const [searchText, setSearchText] = useState("");
-  const [result, setResult] = useState<MdDefinition | null>(null);
-  const [status, setStatus] = useState("Load config to begin.");
-  const [errorMessage, setErrorMessage] = useState("");
-  const [settingsLoading, setSettingsLoading] = useState(true);
-  const [queryLoading, setQueryLoading] = useState(false);
-  const [savingResult, setSavingResult] = useState(false);
+  const [tab, setTab] = useState<AppTab>("learn");
+  const [status, setStatus] = useState("");
+  const [globalError, setGlobalError] = useState("");
+
+  const settings = useSettings();
+  const saved = useSavedDefinitions();
+  const search = useDefinitionSearch(saved.definitionMap);
+  const compose = useCompose(saved.definitions);
+  const mutations = useDefinitionMutations(saved.refresh);
+
+  const [notebookPath, setNotebookPath] = useState("");
+  const [sourcePath, setSourcePath] = useState("");
+  const [destinationPath, setDestinationPath] = useState("");
+  const [importMode, setImportMode] = useState<ImportMode>("merge");
+  const [preview, setPreview] = useState<ImportPreview | null>(null);
+  const [lastImportExport, setLastImportExport] = useState<ImportExportResult | null>(null);
+  const [importExportBusy, setImportExportBusy] = useState(false);
 
   useEffect(() => {
-    const initializeSettings = async () => {
+    const loadNotebookPath = async () => {
       try {
-        const config = await loadConfig();
-        setSettings(config);
-        setStatus("Settings loaded.");
-      } catch (error) {
-        console.error(error);
-        setErrorMessage(String(error));
-      } finally {
-        setSettingsLoading(false);
+        const path = await getNotebookPath();
+        setNotebookPath(path);
+        setDestinationPath(path ? `${path}.backup.md` : "");
+      } catch (err) {
+        setGlobalError(String(err));
       }
     };
-
-    void initializeSettings();
+    void loadNotebookPath();
   }, []);
 
-  const providerApiConfigured = useMemo(() => {
-    if (settings.aiProvider === "gemini") {
-      return settings.geminiApiKey.trim().length > 0;
-    }
-    return settings.qwenApiKey.trim().length > 0;
-  }, [settings.aiProvider, settings.geminiApiKey, settings.qwenApiKey]);
+  useEffect(() => {
+    if (settings.message) setStatus(settings.message);
+  }, [settings.message]);
 
-  const onSaveSettings = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setErrorMessage("");
-    try {
-      await saveConfig(settings);
-      setStatus("Settings saved.");
-    } catch (error) {
-      setErrorMessage(String(error));
-    }
-  };
+  useEffect(() => {
+    if (saved.error) setGlobalError(saved.error);
+  }, [saved.error]);
 
-  const onQuery = async () => {
-    const text = searchText.trim();
-    if (!text) return;
-    setErrorMessage("");
-    setQueryLoading(true);
-    setResult(null);
-    try {
-      const markdown = await queryWord(text);
-      const parsed = parseRawMdDefinition(markdown, text);
-      if (!parsed) {
-        throw new Error("Could not parse query output.");
-      }
-      setResult(parsed);
+  useEffect(() => {
+    if (search.error) setGlobalError(search.error);
+  }, [search.error]);
+
+  useEffect(() => {
+    if (mutations.error) setGlobalError(mutations.error);
+  }, [mutations.error]);
+
+  useEffect(() => {
+    if (mutations.message) setStatus(mutations.message);
+  }, [mutations.message]);
+
+  useEffect(() => {
+    if (compose.error) setGlobalError(compose.error);
+  }, [compose.error]);
+
+  const handleSearch = async () => {
+    setGlobalError("");
+    await search.search(search.searchText);
+    if (!search.error) {
       setStatus("Query completed.");
-    } catch (error) {
-      setErrorMessage(String(error));
-    } finally {
-      setQueryLoading(false);
     }
   };
 
-  const onSaveResult = async () => {
-    if (!result) return;
-    setErrorMessage("");
-    setSavingResult(true);
+  const handleSaveAiResult = async () => {
+    if (!search.aiResult) return;
+    setGlobalError("");
+    const ok = await mutations.save(search.aiResult.raw_output);
+    if (ok) {
+      search.clearAiResult();
+      setStatus("Saved AI result.");
+    }
+  };
+
+  const handleDelete = async (timestamp: string) => {
+    setGlobalError("");
+    const ok = await mutations.remove(timestamp);
+    if (ok) setStatus("Deleted entry.");
+  };
+
+  const handleUpdate = async (text: string, timestamp: string) => {
+    setGlobalError("");
+    const ok = await mutations.refreshAndUpdate(text, timestamp);
+    if (ok) setStatus("Updated entry from fresh query.");
+  };
+
+  const handleComposeSave = async (content: string) => {
+    setGlobalError("");
+    const ok = await mutations.save(content);
+    if (ok) setStatus("Saved composed sentence.");
+  };
+
+  const runPreviewImport = async () => {
+    setImportExportBusy(true);
+    setGlobalError("");
     try {
-      const saveMessage = await saveEntry(result.raw_output);
-      setStatus(saveMessage || "Saved to vocabulary notebook.");
-    } catch (error) {
-      setErrorMessage(String(error));
+      const result = await previewImport(sourcePath.trim());
+      setPreview(result);
+      setStatus("Import preview ready.");
+    } catch (err) {
+      setGlobalError(String(err));
     } finally {
-      setSavingResult(false);
+      setImportExportBusy(false);
+    }
+  };
+
+  const runExport = async () => {
+    setImportExportBusy(true);
+    setGlobalError("");
+    try {
+      const result = await exportNotebook(destinationPath.trim());
+      setLastImportExport(result);
+      setStatus(`Notebook exported to ${result.notebookPath}`);
+    } catch (err) {
+      setGlobalError(String(err));
+    } finally {
+      setImportExportBusy(false);
+    }
+  };
+
+  const runImport = async () => {
+    setImportExportBusy(true);
+    setGlobalError("");
+    try {
+      const result = await importNotebook(sourcePath.trim(), importMode);
+      setLastImportExport(result);
+      await saved.refresh();
+      setStatus(`Import completed in ${result.mode} mode.`);
+    } catch (err) {
+      setGlobalError(String(err));
+    } finally {
+      setImportExportBusy(false);
+    }
+  };
+
+  const renderTab = () => {
+    switch (tab) {
+      case "learn":
+        return (
+          <LearnView
+            aiResult={search.aiResult}
+            loadingQuery={search.loading}
+            mutationBusy={mutations.busy}
+            onSaveAiResult={handleSaveAiResult}
+            onSearch={handleSearch}
+            onSearchTextChange={(value) => search.setSearchText(value)}
+            providerConfigured={settings.providerConfigured}
+            savedDefinitions={saved.definitions}
+            searchText={search.searchText}
+          />
+        );
+      case "library":
+        return (
+          <LibraryView
+            definitions={saved.definitions}
+            mutationBusy={mutations.busy}
+            onDelete={handleDelete}
+            onUpdate={handleUpdate}
+          />
+        );
+      case "compose":
+        return (
+          <ComposeView
+            currentWords={compose.currentWords}
+            loading={compose.loading}
+            mutationBusy={mutations.busy}
+            onGenerate={compose.generate}
+            onSaveSentence={async (content) => {
+              const output = compose.result ? buildComposedSentenceMarkdown(compose.result) : content;
+              await handleComposeSave(output);
+            }}
+            sentence={compose.result}
+          />
+        );
+      case "importExport":
+        return (
+          <ImportExportView
+            busy={importExportBusy}
+            destinationPath={destinationPath}
+            lastResult={lastImportExport}
+            mode={importMode}
+            notebookPath={notebookPath}
+            onDestinationPathChange={setDestinationPath}
+            onExport={runExport}
+            onImport={runImport}
+            onModeChange={setImportMode}
+            onPreview={runPreviewImport}
+            onSourcePathChange={setSourcePath}
+            preview={preview}
+            sourcePath={sourcePath}
+          />
+        );
+      case "settings":
+        return (
+          <SettingsView
+            loading={settings.loading}
+            onChange={(updater) => settings.setSettings((current) => updater(current))}
+            onSave={async () => {
+              await settings.persist();
+            }}
+            onTest={async () => {
+              await settings.pingConnection();
+            }}
+            providerConfigured={settings.providerConfigured}
+            saving={settings.saving}
+            settings={settings.settings}
+            testing={settings.testing}
+          />
+        );
+      default:
+        return null;
     }
   };
 
   return (
-    <main className="app">
-      <h1>Word4You Desktop MVP</h1>
-      <p className="status">{status}</p>
-      {errorMessage && <p className="error">{errorMessage}</p>}
-
-      <section className="panel">
-        <h2>Settings</h2>
-        <form className="grid" onSubmit={onSaveSettings}>
-          <label>
-            Provider
-            <select
-              value={settings.aiProvider}
-              onChange={(event) => setSettings((prev) => ({ ...prev, aiProvider: event.target.value }))}
-            >
-              <option value="gemini">Gemini</option>
-              <option value="qwen">QWEN</option>
-            </select>
-          </label>
-          <label>
-            Gemini API Key
-            <input
-              type="password"
-              value={settings.geminiApiKey}
-              onChange={(event) => setSettings((prev) => ({ ...prev, geminiApiKey: event.target.value }))}
-            />
-          </label>
-          <label>
-            Gemini Model
-            <input
-              value={settings.geminiModelName}
-              onChange={(event) => setSettings((prev) => ({ ...prev, geminiModelName: event.target.value }))}
-            />
-          </label>
-          <label>
-            QWEN API Key
-            <input
-              type="password"
-              value={settings.qwenApiKey}
-              onChange={(event) => setSettings((prev) => ({ ...prev, qwenApiKey: event.target.value }))}
-            />
-          </label>
-          <label>
-            QWEN Model
-            <input
-              value={settings.qwenModelName}
-              onChange={(event) => setSettings((prev) => ({ ...prev, qwenModelName: event.target.value }))}
-            />
-          </label>
-          <label>
-            Vocabulary Base Dir
-            <input
-              value={settings.vocabularyBaseDir}
-              onChange={(event) => setSettings((prev) => ({ ...prev, vocabularyBaseDir: event.target.value }))}
-            />
-          </label>
-          <label className="checkbox">
-            <input
-              type="checkbox"
-              checked={settings.gitEnabled}
-              onChange={(event) => setSettings((prev) => ({ ...prev, gitEnabled: event.target.checked }))}
-            />
-            Enable Git
-          </label>
-          <label>
-            Git Remote URL
-            <input
-              value={settings.gitRemoteUrl}
-              onChange={(event) => setSettings((prev) => ({ ...prev, gitRemoteUrl: event.target.value }))}
-            />
-          </label>
-          <button disabled={settingsLoading} type="submit">
-            Save Settings
-          </button>
-        </form>
-      </section>
-
-      <section className="panel">
-        <h2>Learn (Query + Save)</h2>
-        <div className="query-bar">
-          <input
-            value={searchText}
-            onChange={(event) => setSearchText(event.target.value)}
-            placeholder="Enter a word / phrase / sentence"
-          />
-          <button disabled={settingsLoading || !providerApiConfigured || queryLoading} onClick={onQuery}>
-            {queryLoading ? "Querying..." : "Query"}
-          </button>
-          <button disabled={!result || savingResult} onClick={onSaveResult}>
-            {savingResult ? "Saving..." : "Save to Notebook"}
-          </button>
-        </div>
-        {!providerApiConfigured && (
-          <p className="hint">Configure an API key for the selected provider before querying.</p>
-        )}
-        {result && (
-          <article className="result">
-            <h3>{result.text}</h3>
-            <p>
-              <strong>Pronunciation:</strong> {result.pronunciation || "-"}
-            </p>
-            <p>
-              <strong>Definition:</strong> {result.definition || "-"}
-            </p>
-            <p>
-              <strong>Chinese:</strong> {result.chinese || "-"}
-            </p>
-            <p>
-              <strong>Example EN:</strong> {result.example_en || "-"}
-            </p>
-            <p>
-              <strong>Example ZH:</strong> {result.example_zh || "-"}
-            </p>
-            <p>
-              <strong>Tip:</strong> {result.tip || "-"}
-            </p>
-            <details>
-              <summary>Raw Markdown Output</summary>
-              <pre>{result.raw_output}</pre>
-            </details>
-          </article>
-        )}
-      </section>
-    </main>
+    <AppShell error={globalError} onTabChange={setTab} status={status} tab={tab}>
+      {renderTab()}
+    </AppShell>
   );
 }
 
