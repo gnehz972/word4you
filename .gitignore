@@ -1,6 +1,7 @@
 # Environment variables
 .env
-
+skills-lock.json
+.agents/
 # Python
 __pycache__/
 *.py[cod]
