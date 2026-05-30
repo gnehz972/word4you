@@ -13,6 +13,8 @@ interface Props {
   onSearchTextChange: (value: string) => void;
   onSearch: () => Promise<void>;
   onSaveAiResult: () => Promise<void>;
+  onDelete: (timestamp: string) => Promise<void>;
+  onUpdate: (text: string, timestamp: string) => Promise<void>;
 }
 
 export function LearnView({
@@ -25,6 +27,8 @@ export function LearnView({
   onSearchTextChange,
   onSearch,
   onSaveAiResult,
+  onDelete,
+  onUpdate,
 }: Props) {
   const [selected, setSelected] = useState<MdDefinition | null>(null);
 
@@ -37,6 +41,7 @@ export function LearnView({
 
   const selectedText = selected?.text ?? "";
   const active = selected ?? aiResult ?? allDefinitions[0] ?? null;
+  const canManageSaved = Boolean(active?.timestamp);
 
   return (
     <section className="page-section">
@@ -60,6 +65,22 @@ export function LearnView({
         </button>
         <button disabled={!aiResult || mutationBusy} onClick={() => void onSaveAiResult()} type="button">
           {mutationBusy ? "Saving..." : "Save AI result"}
+        </button>
+        <button
+          className="secondary"
+          disabled={!canManageSaved || mutationBusy}
+          onClick={() => active?.timestamp && void onUpdate(active.text, active.timestamp)}
+          type="button"
+        >
+          Refresh + Update
+        </button>
+        <button
+          className="danger"
+          disabled={!canManageSaved || mutationBusy}
+          onClick={() => active?.timestamp && void onDelete(active.timestamp)}
+          type="button"
+        >
+          Delete
         </button>
       </div>
       <div className="split-layout">

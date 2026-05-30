@@ -117,10 +117,16 @@
   border-radius: 10px;
   padding: 10px;
   cursor: pointer;
+  color: #1f2a4f;
 }
 
 .list-item small {
   color: #556084;
+}
+
+.list-item span {
+  color: #1f2a4f;
+  font-weight: 600;
 }
 
 .list-item.active {

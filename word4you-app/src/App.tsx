@@ -18,7 +18,6 @@ import { ComposeView } from "./views/ComposeView";
 import { FlashCardsView } from "./views/FlashCardsView";
 import { ImportExportView } from "./views/ImportExportView";
 import { LearnView } from "./views/LearnView";
-import { LibraryView } from "./views/LibraryView";
 import { SettingsView } from "./views/SettingsView";
 import type { ImportExportResult, ImportMode, ImportPreview } from "./types";
 
@@ -166,21 +165,14 @@ function App() {
             aiResult={search.aiResult}
             loadingQuery={search.loading}
             mutationBusy={mutations.busy}
+            onDelete={handleDelete}
             onSaveAiResult={handleSaveAiResult}
             onSearch={handleSearch}
             onSearchTextChange={(value) => search.setSearchText(value)}
+            onUpdate={handleUpdate}
             providerConfigured={settings.providerConfigured}
             savedDefinitions={saved.definitions}
             searchText={search.searchText}
-          />
-        );
-      case "library":
-        return (
-          <LibraryView
-            definitions={saved.definitions}
-            mutationBusy={mutations.busy}
-            onDelete={handleDelete}
-            onUpdate={handleUpdate}
           />
         );
       case "compose":
