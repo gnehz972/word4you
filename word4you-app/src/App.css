@@ -222,6 +222,74 @@ button:disabled {
   color: #4f5a86;
 }
 
+.flash-meta {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+  color: #38446d;
+  font-size: 13px;
+}
+
+.progress-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: #e6e9ff;
+  overflow: hidden;
+  margin-bottom: 14px;
+}
+
+.progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #4f46e5, #7c3aed);
+}
+
+.flash-card {
+  border: 1px solid #d9ddff;
+  border-radius: 14px;
+  background: linear-gradient(165deg, #f6f7ff, #fdfdff);
+  padding: 18px;
+  margin-bottom: 12px;
+  min-height: 230px;
+}
+
+.flash-card-face h3 {
+  margin-top: 0;
+}
+
+.flash-card-face.front {
+  display: flex;
+  min-height: 140px;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+}
+
+.phonetic {
+  margin-top: 4px;
+  color: #536299;
+}
+
+.flash-card-face.back {
+  min-height: 140px;
+}
+
+.flash-row {
+  margin: 8px 0;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  border: 0;
+}
+
 @media (max-width: 1000px) {
   .shell {
     grid-template-columns: 1fr;

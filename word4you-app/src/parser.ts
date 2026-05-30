@@ -1,4 +1,4 @@
-import type { ComposedSentence, MdDefinition } from "./types";
+import type { ComposedSentence, FlashCardItem, MdDefinition } from "./types";
 
 export function parseRawMdDefinition(output: string, text: string): MdDefinition | null {
   try {
@@ -140,4 +140,43 @@ export function pickRandomWords(words: string[], count: number): string[] {
   if (words.length <= count) return [...words];
   const shuffled = [...words].sort(() => Math.random() - 0.5);
   return shuffled.slice(0, count);
+}
+
+export function chunkBySize<T>(items: T[], size: number): T[][] {
+  if (size <= 0) return [items];
+  const groups: T[][] = [];
+  for (let i = 0; i < items.length; i += size) {
+    groups.push(items.slice(i, i + size));
+  }
+  return groups;
+}
+
+export function toFlashCardItem(definition: MdDefinition): FlashCardItem {
+  return {
+    id: definition.timestamp || definition.text,
+    text: definition.text,
+    pronunciation: definition.pronunciation,
+    definition: definition.definition,
+    chinese: definition.chinese,
+    example_en: definition.example_en,
+    example_zh: definition.example_zh,
+    tip: definition.tip,
+  };
+}
+
+export function flashCardFront(card: FlashCardItem): string {
+  if (card.pronunciation) {
+    return `${card.text}\n/${card.pronunciation}/`;
+  }
+  return card.text;
+}
+
+export function flashCardBack(card: FlashCardItem): string[] {
+  const rows: string[] = [];
+  if (card.chinese) rows.push(`Chinese: ${card.chinese}`);
+  if (card.definition) rows.push(`Definition: ${card.definition}`);
+  if (card.example_en) rows.push(`Example EN: ${card.example_en}`);
+  if (card.example_zh) rows.push(`Example ZH: ${card.example_zh}`);
+  if (card.tip) rows.push(`Tip: ${card.tip}`);
+  return rows;
 }

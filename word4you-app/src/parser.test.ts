@@ -1,8 +1,12 @@
 import {
   buildComposedSentenceMarkdown,
+  chunkBySize,
+  flashCardBack,
+  flashCardFront,
   parseComposedSentence,
   parseRawMdDefinition,
   parseSavedMdDefinitions,
+  toFlashCardItem,
 } from "./parser";
 
 describe("parser", () => {
@@ -30,5 +34,16 @@ describe("parser", () => {
     expect(sentence?.english).toContain("Stay calm");
     const markdown = buildComposedSentenceMarkdown(sentence!);
     expect(markdown).toContain("## calm + focus");
+  });
+
+  it("chunks list and derives flash card text", () => {
+    const groups = chunkBySize([1, 2, 3, 4, 5], 2);
+    expect(groups).toHaveLength(3);
+    expect(groups[2]).toEqual([5]);
+
+    const definition = parseRawMdDefinition(`> def\n**中文**`, "sample")!;
+    const card = toFlashCardItem(definition);
+    expect(flashCardFront(card)).toContain("sample");
+    expect(flashCardBack(card)[0]).toContain("Chinese");
   });
 });

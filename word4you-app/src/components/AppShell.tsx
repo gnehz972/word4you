@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-export type AppTab = "learn" | "library" | "compose" | "importExport" | "settings";
+export type AppTab = "learn" | "library" | "flashCards" | "compose" | "importExport" | "settings";
 
 interface Props {
   tab: AppTab;
@@ -13,6 +13,7 @@ interface Props {
 const TABS: Array<{ id: AppTab; label: string }> = [
   { id: "learn", label: "Learn" },
   { id: "library", label: "Library" },
+  { id: "flashCards", label: "Flash Cards" },
   { id: "compose", label: "Compose" },
   { id: "importExport", label: "Import/Export" },
   { id: "settings", label: "Settings" },

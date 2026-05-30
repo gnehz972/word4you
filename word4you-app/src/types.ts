@@ -18,6 +18,27 @@ export interface ComposedSentence {
   raw_output: string;
 }
 
+export interface FlashCardItem {
+  id: string;
+  text: string;
+  pronunciation: string;
+  definition: string;
+  chinese: string;
+  example_en: string;
+  example_zh: string;
+  tip: string;
+}
+
+export interface FlashGroupSession {
+  groupIndex: number;
+  groupCount: number;
+  groupSize: number;
+  cardIndex: number;
+  knownCount: number;
+  unknownCount: number;
+  completed: boolean;
+}
+
 export interface ImportPreview {
   sourceEntries: number;
   existingEntries: number;

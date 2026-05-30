@@ -11,9 +11,11 @@ import { buildComposedSentenceMarkdown } from "./parser";
 import { useCompose } from "./hooks/useCompose";
 import { useDefinitionMutations } from "./hooks/useDefinitionMutations";
 import { useDefinitionSearch } from "./hooks/useDefinitionSearch";
+import { useFlashDeck } from "./hooks/useFlashDeck";
 import { useSavedDefinitions } from "./hooks/useSavedDefinitions";
 import { useSettings } from "./hooks/useSettings";
 import { ComposeView } from "./views/ComposeView";
+import { FlashCardsView } from "./views/FlashCardsView";
 import { ImportExportView } from "./views/ImportExportView";
 import { LearnView } from "./views/LearnView";
 import { LibraryView } from "./views/LibraryView";
@@ -28,6 +30,7 @@ function App() {
   const settings = useSettings();
   const saved = useSavedDefinitions();
   const search = useDefinitionSearch(saved.definitionMap);
+  const flashDeck = useFlashDeck(saved.definitions);
   const compose = useCompose(saved.definitions);
   const mutations = useDefinitionMutations(saved.refresh);
 
@@ -192,6 +195,23 @@ function App() {
               await handleComposeSave(output);
             }}
             sentence={compose.result}
+          />
+        );
+      case "flashCards":
+        return (
+          <FlashCardsView
+            canGoNextGroup={flashDeck.canGoNextGroup}
+            currentCard={flashDeck.currentCard}
+            hasCards={flashDeck.cards.length > 0}
+            isFlipped={flashDeck.isFlipped}
+            onFlip={() => flashDeck.setIsFlipped(!flashDeck.isFlipped)}
+            onMarkKnown={flashDeck.markKnown}
+            onMarkUnknown={flashDeck.markUnknown}
+            onNextCard={flashDeck.nextCard}
+            onNextGroup={flashDeck.nextGroup}
+            onPrevCard={flashDeck.prevCard}
+            onRestartGroup={flashDeck.restartGroup}
+            session={flashDeck.session}
           />
         );
       case "importExport":
