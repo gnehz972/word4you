@@ -63,12 +63,30 @@ export function useDefinitionMutations(onAfterChange: () => Promise<void>) {
     }
   };
 
+  const updateWithContent = async (timestamp: string, content: string) => {
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const result = await updateEntry(timestamp, content);
+      setMessage(result || "Updated entry.");
+      await onAfterChange();
+      return true;
+    } catch (err) {
+      setError(String(err));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return {
     busy,
     error,
     message,
     save,
     remove,
+    updateWithContent,
     refreshAndUpdate,
   };
 }

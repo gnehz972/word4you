@@ -86,13 +86,31 @@ function App() {
     }
   };
 
-  const handleSaveAiResult = async () => {
-    if (!search.aiResult) return;
+  const isExactMatch = Boolean(search.matchedSavedDefinition);
+  const queryButtonLabel = isExactMatch ? "Requery" : "Query";
+  const saveOrUpdateLabel = isExactMatch ? "Update" : "Save";
+  const canSaveOrUpdate = isExactMatch
+    ? Boolean(search.aiResult && search.matchedSavedDefinition?.timestamp)
+    : Boolean(search.aiResult);
+
+  const handleSaveOrUpdate = async () => {
     setGlobalError("");
+    if (!search.aiResult) return;
+
+    if (isExactMatch && search.matchedSavedDefinition?.timestamp) {
+      const ok = await mutations.updateWithContent(
+        search.matchedSavedDefinition.timestamp,
+        search.aiResult.raw_output,
+      );
+      if (ok) {
+        setStatus("Updated entry from fresh query.");
+      }
+      return;
+    }
+
     const ok = await mutations.save(search.aiResult.raw_output);
     if (ok) {
-      search.clearAiResult();
-      setStatus("Saved AI result.");
+      setStatus("Saved entry.");
     }
   };
 
@@ -100,12 +118,6 @@ function App() {
     setGlobalError("");
     const ok = await mutations.remove(timestamp);
     if (ok) setStatus("Deleted entry.");
-  };
-
-  const handleUpdate = async (text: string, timestamp: string) => {
-    setGlobalError("");
-    const ok = await mutations.refreshAndUpdate(text, timestamp);
-    if (ok) setStatus("Updated entry from fresh query.");
   };
 
   const handleComposeSave = async (content: string) => {
@@ -163,15 +175,18 @@ function App() {
         return (
           <LearnView
             aiResult={search.aiResult}
+            canSaveOrUpdate={canSaveOrUpdate}
             loadingQuery={search.loading}
             mutationBusy={mutations.busy}
             onDelete={handleDelete}
-            onSaveAiResult={handleSaveAiResult}
+            onSaveOrUpdate={handleSaveOrUpdate}
             onSearch={handleSearch}
             onSearchTextChange={(value) => search.setSearchText(value)}
-            onUpdate={handleUpdate}
+            preferFreshResult={search.hasFreshResult}
             providerConfigured={settings.providerConfigured}
             savedDefinitions={saved.definitions}
+            queryButtonLabel={queryButtonLabel}
+            saveOrUpdateLabel={saveOrUpdateLabel}
             searchText={search.searchText}
           />
         );

@@ -12,9 +12,12 @@ interface Props {
   searchText: string;
   onSearchTextChange: (value: string) => void;
   onSearch: () => Promise<void>;
-  onSaveAiResult: () => Promise<void>;
+  preferFreshResult: boolean;
+  queryButtonLabel: string;
+  saveOrUpdateLabel: string;
+  canSaveOrUpdate: boolean;
+  onSaveOrUpdate: () => Promise<void>;
   onDelete: (timestamp: string) => Promise<void>;
-  onUpdate: (text: string, timestamp: string) => Promise<void>;
 }
 
 export function LearnView({
@@ -26,9 +29,12 @@ export function LearnView({
   searchText,
   onSearchTextChange,
   onSearch,
-  onSaveAiResult,
+  preferFreshResult,
+  queryButtonLabel,
+  saveOrUpdateLabel,
+  canSaveOrUpdate,
+  onSaveOrUpdate,
   onDelete,
-  onUpdate,
 }: Props) {
   const [selected, setSelected] = useState<MdDefinition | null>(null);
 
@@ -40,7 +46,7 @@ export function LearnView({
   }, [aiResult, savedDefinitions, searchText]);
 
   const selectedText = selected?.text ?? "";
-  const active = selected ?? aiResult ?? allDefinitions[0] ?? null;
+  const active = preferFreshResult && aiResult ? aiResult : selected ?? aiResult ?? allDefinitions[0] ?? null;
   const canManageSaved = Boolean(active?.timestamp);
 
   return (
@@ -61,18 +67,10 @@ export function LearnView({
           }}
         />
         <button disabled={!providerConfigured || loadingQuery} onClick={() => void onSearch()} type="button">
-          {loadingQuery ? "Querying..." : "Query"}
+          {loadingQuery ? "Running..." : queryButtonLabel}
         </button>
-        <button disabled={!aiResult || mutationBusy} onClick={() => void onSaveAiResult()} type="button">
-          {mutationBusy ? "Saving..." : "Save AI result"}
-        </button>
-        <button
-          className="secondary"
-          disabled={!canManageSaved || mutationBusy}
-          onClick={() => active?.timestamp && void onUpdate(active.text, active.timestamp)}
-          type="button"
-        >
-          Refresh + Update
+        <button disabled={!canSaveOrUpdate || mutationBusy} onClick={() => void onSaveOrUpdate()} type="button">
+          {mutationBusy ? "Processing..." : saveOrUpdateLabel}
         </button>
         <button
           className="danger"

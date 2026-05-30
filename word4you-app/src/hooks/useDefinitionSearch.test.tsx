@@ -14,7 +14,7 @@ describe("useDefinitionSearch", () => {
     queryWordMock.mockReset();
   });
 
-  it("skips remote query when local definition exists", async () => {
+  it("exposes exact local match and still allows requery", async () => {
     const local: MdDefinition = {
       text: "hello",
       pronunciation: "",
@@ -28,13 +28,16 @@ describe("useDefinitionSearch", () => {
     };
     const map = new Map<string, MdDefinition>([["hello", local]]);
     const { result } = renderHook(() => useDefinitionSearch(map));
+    queryWordMock.mockResolvedValue(`*/həˈloʊ/*\n> greeting\n**你好**`);
 
     await act(async () => {
       await result.current.search("hello");
     });
 
-    expect(queryWordMock).not.toHaveBeenCalled();
-    expect(result.current.aiResult).toBeNull();
+    expect(queryWordMock).toHaveBeenCalledWith("hello");
+    expect(result.current.matchedSavedDefinition?.text).toBe("hello");
+    expect(result.current.hasFreshResult).toBe(true);
+    expect(result.current.aiResult?.text).toBe("hello");
   });
 
   it("queries and stores ai result for unknown word", async () => {
@@ -47,5 +50,21 @@ describe("useDefinitionSearch", () => {
 
     expect(queryWordMock).toHaveBeenCalledWith("hello");
     expect(result.current.aiResult?.text).toBe("hello");
+  });
+
+  it("clears aiResult immediately when input text changes", async () => {
+    queryWordMock.mockResolvedValue(`*/həˈloʊ/*\n> greeting\n**你好**`);
+    const { result } = renderHook(() => useDefinitionSearch(new Map()));
+
+    await act(async () => {
+      await result.current.search("hello");
+    });
+    expect(result.current.aiResult?.text).toBe("hello");
+
+    act(() => {
+      result.current.setSearchText("hello!");
+    });
+    expect(result.current.aiResult).toBeNull();
+    expect(result.current.hasFreshResult).toBe(false);
   });
 });
