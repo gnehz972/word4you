@@ -5,7 +5,6 @@ import type { ComposedSentence, MdDefinition } from "../types";
 
 export function useCompose(definitions: MdDefinition[]) {
   const [result, setResult] = useState<ComposedSentence | null>(null);
-  const [currentWords, setCurrentWords] = useState<{ word1: string; word2: string } | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -14,29 +13,31 @@ export function useCompose(definitions: MdDefinition[]) {
     [definitions],
   );
 
-  const generate = async (options?: { word1?: string; word2?: string; useCurrent?: boolean }) => {
+  const pickRandomInputWords = () => {
+    setError("");
+    if (usableWords.length < 2) {
+      setError("Need at least two saved words to pick random words.");
+      return null;
+    }
+    const [word1, word2] = pickRandomWords(usableWords, 2);
+    return { word1, word2 };
+  };
+
+  const generate = async (options?: { word1?: string; word2?: string }) => {
     setError("");
     setLoading(true);
     try {
-      let word1 = options?.word1?.trim();
-      let word2 = options?.word2?.trim();
-      if (options?.useCurrent && currentWords) {
-        word1 = currentWords.word1;
-        word2 = currentWords.word2;
-      }
-      if (!word1 || !word2) {
-        if (usableWords.length < 2) {
-          throw new Error("Need at least two saved words to compose a sentence.");
-        }
-        [word1, word2] = pickRandomWords(usableWords, 2);
+      const inputWord1 = options?.word1?.trim() ?? "";
+      const inputWord2 = options?.word2?.trim() ?? "";
+      if (!inputWord1 || !inputWord2) {
+        throw new Error("Please enter both Word 1 and Word 2.");
       }
 
-      const raw = await composeWords(word1, word2);
-      const parsed = parseComposedSentence(raw, word1, word2);
+      const raw = await composeWords(inputWord1, inputWord2);
+      const parsed = parseComposedSentence(raw, inputWord1, inputWord2);
       if (!parsed) {
         throw new Error("Failed to parse composed sentence output.");
       }
-      setCurrentWords({ word1, word2 });
       setResult(parsed);
     } catch (err) {
       setError(String(err));
@@ -47,10 +48,10 @@ export function useCompose(definitions: MdDefinition[]) {
 
   return {
     result,
-    currentWords,
     usableWords,
     loading,
     error,
+    pickRandomInputWords,
     generate,
   };
 }

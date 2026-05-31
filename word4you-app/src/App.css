@@ -126,6 +126,21 @@
   flex: 2 1 640px;
 }
 
+.compose-input-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.compose-input-row input {
+  min-width: 0;
+}
+
+.compose-save-row {
+  padding-top: 10px;
+}
+
 .split-layout {
   display: grid;
   grid-template-columns: minmax(220px, 35%) 1fr;
@@ -765,6 +780,10 @@ button:disabled {
 
   .split-layout,
   .form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .compose-input-row {
     grid-template-columns: 1fr;
   }
 

@@ -133,7 +133,8 @@ export function parseComposedSentence(
 }
 
 export function buildComposedSentenceMarkdown(composed: ComposedSentence): string {
-  return `## ${composed.word1} + ${composed.word2}\n\n- ${composed.english}\n\n- ${composed.chinese}`;
+  const title = composed.word2.trim() ? `${composed.word1} + ${composed.word2}` : composed.word1;
+  return `## ${title}\n\n- ${composed.english}\n\n- ${composed.chinese}`;
 }
 
 export function pickRandomWords(words: string[], count: number): string[] {

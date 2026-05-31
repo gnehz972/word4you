@@ -12,7 +12,7 @@ export function ComposedSentenceCard({ sentence }: Props) {
   return (
     <article className="details-card">
       <h3>
-        {sentence.word1} + {sentence.word2}
+        {sentence.word2.trim() ? `${sentence.word1} + ${sentence.word2}` : sentence.word1}
       </h3>
       <p>
         <strong>English:</strong> {sentence.english}

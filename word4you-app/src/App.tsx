@@ -193,10 +193,10 @@ function App() {
       case "compose":
         return (
           <ComposeView
-            currentWords={compose.currentWords}
             loading={compose.loading}
             mutationBusy={mutations.busy}
             onGenerate={compose.generate}
+            onPickRandomWords={compose.pickRandomInputWords}
             onSaveSentence={async (content) => {
               const output = compose.result ? buildComposedSentenceMarkdown(compose.result) : content;
               await handleComposeSave(output);
