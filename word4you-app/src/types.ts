@@ -37,6 +37,11 @@ export interface FlashGroupSession {
   cardIndex: number;
   knownCount: number;
   unknownCount: number;
+  unknownWords: string[];
+  totalCards: number;
+  totalKnown: number;
+  totalUnknown: number;
+  allWordsKnown: boolean;
   completed: boolean;
 }
 

@@ -31,6 +31,15 @@ export function useFlashDeck(definitions: MdDefinition[]) {
 
   const currentGroup = useMemo(() => groups[groupIndex] ?? [], [groups, groupIndex]);
   const currentCard = useMemo(() => currentGroup[cardIndex] ?? null, [currentGroup, cardIndex]);
+  const totalKnown = useMemo(
+    () => cards.filter((card) => knownIds.has(card.id)).length,
+    [cards, knownIds],
+  );
+  const totalUnknown = useMemo(
+    () => cards.filter((card) => unknownIds.has(card.id)).length,
+    [cards, unknownIds],
+  );
+  const allWordsKnown = cards.length > 0 && totalKnown === cards.length && totalUnknown === 0;
 
   const completed = useMemo(() => {
     if (!currentGroup.length) return false;
@@ -101,6 +110,14 @@ export function useFlashDeck(definitions: MdDefinition[]) {
     cardIndex,
     knownCount: currentGroup.filter((card) => knownIds.has(card.id)).length,
     unknownCount: currentGroup.filter((card) => unknownIds.has(card.id)).length,
+    unknownWords: currentGroup
+      .filter((card) => unknownIds.has(card.id))
+      .map((card) => card.text)
+      .filter((value) => value.trim().length > 0),
+    totalCards: cards.length,
+    totalKnown,
+    totalUnknown,
+    allWordsKnown,
     completed,
   };
 
