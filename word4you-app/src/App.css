@@ -212,7 +212,18 @@
   box-shadow: 0 4px 12px rgba(27, 20, 88, 0.06);
 }
 
+.list-panel.keyboard-nav .list-item:hover {
+  border-color: #e4e8ff;
+  background: #f8f9ff;
+  box-shadow: none;
+}
+
 .list-item:focus-visible {
+  outline: 2px solid #9ba8ff;
+  outline-offset: 2px;
+}
+
+.list-item:focus {
   outline: 2px solid #9ba8ff;
   outline-offset: 2px;
 }

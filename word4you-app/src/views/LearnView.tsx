@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { DefinitionDetails } from "../components/DefinitionDetails";
 import { DefinitionList } from "../components/DefinitionList";
 import type { MdDefinition } from "../types";
@@ -37,6 +37,9 @@ export function LearnView({
   onDelete,
 }: Props) {
   const [selected, setSelected] = useState<MdDefinition | null>(null);
+  const [listFocusRequest, setListFocusRequest] = useState(0);
+  const [isInputComposing, setIsInputComposing] = useState(false);
+  const inputRef = useRef<HTMLInputElement | null>(null);
 
   const allDefinitions = useMemo(() => {
     const filtered = savedDefinitions.filter((entry) =>
@@ -56,13 +59,28 @@ export function LearnView({
       </div>
       <div className="search-row">
         <input
+          ref={inputRef}
           placeholder="Type a word or sentence and press Enter"
           value={searchText}
           onChange={(event) => onSearchTextChange(event.target.value)}
+          onCompositionStart={() => setIsInputComposing(true)}
+          onCompositionEnd={() => setIsInputComposing(false)}
           onKeyDown={(event) => {
             if (event.key === "Enter") {
               event.preventDefault();
               void onSearch();
+              return;
+            }
+            const nativeEvent = event.nativeEvent as KeyboardEvent & { keyCode?: number };
+            const isComposing = nativeEvent.isComposing || nativeEvent.keyCode === 229 || isInputComposing;
+            const hasModifier = event.metaKey || event.ctrlKey || event.altKey;
+            if (event.key === "ArrowDown" && !isComposing && !hasModifier) {
+              event.preventDefault();
+              const focusTarget = active ?? allDefinitions[0] ?? null;
+              if (focusTarget) {
+                setSelected(focusTarget);
+                setListFocusRequest((value) => value + 1);
+              }
             }
           }}
         />
@@ -83,8 +101,10 @@ export function LearnView({
       </div>
       <div className="split-layout">
         <DefinitionList
-          activeText={selectedText}
+          activeText={active?.text ?? selectedText}
           definitions={allDefinitions}
+          focusRequest={listFocusRequest}
+          onExitToInput={() => inputRef.current?.focus()}
           onSelect={(definition) => setSelected(definition)}
         />
         <DefinitionDetails definition={active} />
