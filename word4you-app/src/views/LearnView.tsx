@@ -50,7 +50,7 @@ export function LearnView({
   const canManageSaved = Boolean(active?.timestamp);
 
   return (
-    <section className="page-section">
+    <section className="page-section learn-section">
       <div className="section-header">
         <h2>Learn</h2>
       </div>

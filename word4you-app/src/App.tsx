@@ -214,9 +214,7 @@ function App() {
             onFlip={() => flashDeck.setIsFlipped(!flashDeck.isFlipped)}
             onMarkKnown={flashDeck.markKnown}
             onMarkUnknown={flashDeck.markUnknown}
-            onNextCard={flashDeck.nextCard}
             onNextGroup={flashDeck.nextGroup}
-            onPrevCard={flashDeck.prevCard}
             onRestartGroup={flashDeck.restartGroup}
             session={flashDeck.session}
           />

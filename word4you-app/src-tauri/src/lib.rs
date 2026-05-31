@@ -40,19 +40,22 @@ struct ImportExportResult {
     notebook_path: String,
 }
 
-impl Default for AppSettings {
-    fn default() -> Self {
-        Self {
-            ai_provider: "gemini".to_string(),
-            gemini_api_key: String::new(),
-            gemini_model_name: "gemini-2.5-flash-lite".to_string(),
-            qwen_api_key: String::new(),
-            qwen_model_name: "qwen-flash".to_string(),
-            vocabulary_base_dir: "~".to_string(),
-            git_enabled: false,
-            git_remote_url: String::new(),
-        }
-    }
+fn default_settings(app: &AppHandle) -> Result<AppSettings, String> {
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|err| format!("Failed to resolve app config directory: {err}"))?;
+
+    Ok(AppSettings {
+        ai_provider: "gemini".to_string(),
+        gemini_api_key: String::new(),
+        gemini_model_name: "gemini-2.5-flash-lite".to_string(),
+        qwen_api_key: String::new(),
+        qwen_model_name: "qwen-flash".to_string(),
+        vocabulary_base_dir: config_dir.display().to_string(),
+        git_enabled: false,
+        git_remote_url: String::new(),
+    })
 }
 
 fn home_dir() -> Result<PathBuf, String> {
@@ -100,17 +103,28 @@ fn settings_file_path(app: &AppHandle) -> Result<PathBuf, String> {
 fn read_settings(app: &AppHandle) -> Result<AppSettings, String> {
     let path = settings_file_path(app)?;
     if !path.exists() {
-        return Ok(AppSettings::default());
+        return default_settings(app);
     }
 
     let raw = fs::read_to_string(&path)
         .map_err(|err| format!("Failed to read settings file {}: {err}", path.display()))?;
-    serde_json::from_str::<AppSettings>(&raw).map_err(|err| {
+    let mut settings = serde_json::from_str::<AppSettings>(&raw).map_err(|err| {
         format!(
             "Failed to parse settings file {} as JSON: {err}",
             path.display()
         )
-    })
+    })?;
+
+    if settings.vocabulary_base_dir.trim().is_empty() {
+        settings.vocabulary_base_dir = app
+            .path()
+            .app_config_dir()
+            .map_err(|err| format!("Failed to resolve app config directory: {err}"))?
+            .display()
+            .to_string();
+    }
+
+    Ok(settings)
 }
 
 fn write_settings(app: &AppHandle, settings: &AppSettings) -> Result<(), String> {

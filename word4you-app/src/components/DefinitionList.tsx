@@ -20,8 +20,12 @@ export function DefinitionList({ definitions, activeText, onSelect }: Props) {
           onClick={() => onSelect(definition)}
           type="button"
         >
-          <span>{definition.text}</span>
-          <small>{definition.chinese || definition.definition || "-"}</small>
+          <span className="list-item-line">
+            <strong>{definition.text}</strong>
+            {(definition.chinese || definition.definition) ? (
+              <span>{` ${definition.chinese || definition.definition}`}</span>
+            ) : null}
+          </span>
         </button>
       ))}
     </div>

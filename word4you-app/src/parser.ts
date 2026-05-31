@@ -161,6 +161,7 @@ export function toFlashCardItem(definition: MdDefinition): FlashCardItem {
     example_en: definition.example_en,
     example_zh: definition.example_zh,
     tip: definition.tip,
+    raw_output: definition.raw_output,
   };
 }
 

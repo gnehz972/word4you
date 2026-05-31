@@ -27,6 +27,7 @@ export interface FlashCardItem {
   example_en: string;
   example_zh: string;
   tip: string;
+  raw_output: string;
 }
 
 export interface FlashGroupSession {
