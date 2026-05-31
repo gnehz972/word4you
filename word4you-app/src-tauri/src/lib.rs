@@ -40,19 +40,14 @@ struct ImportExportResult {
     notebook_path: String,
 }
 
-fn default_settings(app: &AppHandle) -> Result<AppSettings, String> {
-    let config_dir = app
-        .path()
-        .app_config_dir()
-        .map_err(|err| format!("Failed to resolve app config directory: {err}"))?;
-
+fn default_settings(_app: &AppHandle) -> Result<AppSettings, String> {
     Ok(AppSettings {
         ai_provider: "gemini".to_string(),
         gemini_api_key: String::new(),
         gemini_model_name: "gemini-2.5-flash-lite".to_string(),
         qwen_api_key: String::new(),
         qwen_model_name: "qwen-flash".to_string(),
-        vocabulary_base_dir: config_dir.display().to_string(),
+        vocabulary_base_dir: "~".to_string(),
         git_enabled: false,
         git_remote_url: String::new(),
     })
@@ -116,12 +111,7 @@ fn read_settings(app: &AppHandle) -> Result<AppSettings, String> {
     })?;
 
     if settings.vocabulary_base_dir.trim().is_empty() {
-        settings.vocabulary_base_dir = app
-            .path()
-            .app_config_dir()
-            .map_err(|err| format!("Failed to resolve app config directory: {err}"))?
-            .display()
-            .to_string();
+        settings.vocabulary_base_dir = "~".to_string();
     }
 
     Ok(settings)
@@ -474,6 +464,7 @@ fn import_notebook(
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_shell::init())
         .setup(|app| {
             if cfg!(debug_assertions) {

@@ -141,6 +141,14 @@
   padding-top: 10px;
 }
 
+.import-export-actions-row {
+  padding-top: 10px;
+}
+
+.settings-actions-row {
+  padding-top: 10px;
+}
+
 .split-layout {
   display: grid;
   grid-template-columns: minmax(220px, 35%) 1fr;
@@ -320,6 +328,40 @@
   font-size: 13px;
   font-weight: 550;
   color: #2d3668;
+}
+
+.path-input-with-action {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.icon-button {
+  min-width: 40px;
+  padding: 9px 10px;
+  font-size: 16px;
+  line-height: 1;
+}
+
+.mac-icon-button {
+  background: linear-gradient(180deg, #ffffff 0%, #eef2ff 100%);
+  border: 1px solid #cfd7ff;
+  border-radius: 10px;
+  color: #33427c;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 1px 2px rgba(19, 26, 61, 0.08);
+}
+
+.mac-icon-button:hover:not(:disabled) {
+  background: linear-gradient(180deg, #ffffff 0%, #e8edff 100%);
+}
+
+.icon-svg {
+  display: block;
+  width: 16px;
+  height: 16px;
 }
 
 .checkbox-field {

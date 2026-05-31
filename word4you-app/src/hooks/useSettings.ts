@@ -8,7 +8,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   geminiModelName: "gemini-2.5-flash-lite",
   qwenApiKey: "",
   qwenModelName: "qwen-flash",
-  vocabularyBaseDir: "",
+  vocabularyBaseDir: "~",
   gitEnabled: false,
   gitRemoteUrl: "",
 };

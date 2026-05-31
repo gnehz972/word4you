@@ -1,4 +1,5 @@
 import type { ImportExportResult, ImportPreview, ImportMode } from "../types";
+import { open, save } from "@tauri-apps/plugin-dialog";
 
 interface Props {
   notebookPath: string;
@@ -31,6 +32,33 @@ export function ImportExportView({
   onImport,
   lastResult,
 }: Props) {
+  const pickImportSource = async () => {
+    const selected = await open({
+      multiple: false,
+      directory: false,
+      filters: [
+        { name: "Markdown files", extensions: ["md", "markdown", "txt"] },
+        { name: "All files", extensions: ["*"] },
+      ],
+    });
+    if (typeof selected === "string") {
+      onSourcePathChange(selected);
+    }
+  };
+
+  const pickExportDestination = async () => {
+    const selected = await save({
+      defaultPath: destinationPath.trim() || "vocabulary_notebook.backup.md",
+      filters: [
+        { name: "Markdown files", extensions: ["md", "markdown", "txt"] },
+        { name: "All files", extensions: ["*"] },
+      ],
+    });
+    if (selected) {
+      onDestinationPathChange(selected);
+    }
+  };
+
   return (
     <section className="page-section">
       <div className="section-header">
@@ -40,7 +68,28 @@ export function ImportExportView({
       <div className="form-grid">
         <label>
           Import source file path
-          <input value={sourcePath} onChange={(event) => onSourcePathChange(event.target.value)} />
+          <div className="path-input-with-action">
+            <input value={sourcePath} onChange={(event) => onSourcePathChange(event.target.value)} />
+            <button
+              aria-label="Choose import source file"
+              className="secondary icon-button mac-icon-button"
+              disabled={busy}
+              onClick={() => void pickImportSource()}
+              title="Choose import source file"
+              type="button"
+            >
+              <svg aria-hidden="true" className="icon-svg" viewBox="0 0 24 24">
+                <path
+                  d="M3.5 6.5a2 2 0 0 1 2-2h4.2l1.4 1.8h7.4a2 2 0 0 1 2 2v1.2h-17zM3.5 9.5h17v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth="1.6"
+                />
+              </svg>
+            </button>
+          </div>
         </label>
         <label>
           Import mode
@@ -51,10 +100,31 @@ export function ImportExportView({
         </label>
         <label>
           Export destination path
-          <input value={destinationPath} onChange={(event) => onDestinationPathChange(event.target.value)} />
+          <div className="path-input-with-action">
+            <input value={destinationPath} onChange={(event) => onDestinationPathChange(event.target.value)} />
+            <button
+              aria-label="Choose export destination"
+              className="secondary icon-button mac-icon-button"
+              disabled={busy}
+              onClick={() => void pickExportDestination()}
+              title="Choose export destination"
+              type="button"
+            >
+              <svg aria-hidden="true" className="icon-svg" viewBox="0 0 24 24">
+                <path
+                  d="M3.5 6.5a2 2 0 0 1 2-2h4.2l1.4 1.8h7.4a2 2 0 0 1 2 2v1.2h-17zM3.5 9.5h17v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth="1.6"
+                />
+              </svg>
+            </button>
+          </div>
         </label>
       </div>
-      <div className="actions-row">
+      <div className="actions-row import-export-actions-row">
         <button className="secondary" disabled={busy || !sourcePath.trim()} onClick={() => void onPreview()} type="button">
           Preview import
         </button>
