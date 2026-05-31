@@ -473,6 +473,8 @@ button:disabled {
   align-items: center;
   justify-content: center;
   margin-bottom: 12px;
+  overflow: hidden;
+  padding: 6px;
 }
 
 .flash-bottom-actions {
@@ -698,13 +700,12 @@ button:disabled {
   background: transparent;
   padding: 0;
   margin: 0;
-  height: 100%;
-  max-height: 100%;
-  width: auto;
-  max-width: 100%;
+  width: clamp(360px, 40vh, 500px);
+  height: auto;
   aspect-ratio: 3 / 4;
-  min-height: 0;
+  min-width: 360px;
   box-shadow: none;
+  flex: 0 0 auto;
 }
 
 .flash-card-scene {
@@ -832,4 +833,11 @@ button:disabled {
   .flash-congrats-stats {
     grid-template-columns: 1fr;
   }
+
+  .flash-card-stage {
+    justify-content: center;
+    align-items: flex-start;
+    overflow: auto;
+  }
+
 }
