@@ -1,11 +1,11 @@
 use crate::ai_client::{AiClient, AiProvider};
-use crate::cli_contract::GitOutcome;
+use crate::cli_contract::{Composition, Definition, GitOutcome};
 use crate::config::Config;
 use crate::gemini_client::GeminiClient;
 use crate::notebook::{self, Mutation};
-use crate::prompt_templates::PromptTemplates;
 use crate::qwen_client::QwenClient;
 use crate::utils::{classify_input, validate_text, InputClassification, InputType};
+use crate::{model_content, prompt_templates};
 use anyhow::Result;
 use console::{style, Term};
 use dialoguer::Select;
@@ -75,7 +75,7 @@ impl TextProcessor {
             ))?;
         }
 
-        let mut explanation = self.explain(text, &classification).await?;
+        let mut explanation = self.explain(text, &classification).await?.markdown;
 
         // Display the explanation with beautiful markdown rendering
         let content_type = match classification.input_type {
@@ -137,7 +137,7 @@ impl TextProcessor {
                 2 => {
                     // Regenerate explanation
                     term.write_line("🔄 Regenerating explanation...")?;
-                    explanation = self.explain(text, &classification).await?;
+                    explanation = self.explain(text, &classification).await?.markdown;
 
                     term.write_line(&format!("\n📖 New {} Explanation:", content_type))?;
                     term.write_line(&style("=".repeat(50)).blue().to_string())?;
@@ -162,26 +162,28 @@ impl TextProcessor {
         &self,
         text: &str,
         classification: &InputClassification,
-    ) -> Result<String> {
-        self.ai_client
-            .generate(
-                &PromptTemplates::get_template(classification).replace("[INSERT TEXT HERE]", text),
-            )
-            .await
+    ) -> Result<Definition> {
+        let output = self
+            .ai_client
+            .generate(&prompt_templates::explanation(text, classification))
+            .await?;
+        Ok(model_content::definition(
+            text,
+            &classification.input_type,
+            &output,
+        )?)
     }
 
     pub async fn test_api_connection(&self) -> Result<()> {
         self.ai_client.test_connection().await
     }
 
-    /// Compose a sentence using two words and return the result
-    pub async fn compose_sentence(&self, word1: &str, word2: &str) -> Result<String> {
-        let prompt_template = PromptTemplates::compose_sentence_template();
-        let words_text = format!("\"{}\", \"{}\"", word1, word2);
-
-        self.ai_client
-            .generate(&prompt_template.replace("[INSERT TEXT HERE]", &words_text))
-            .await
+    pub async fn compose_sentence(&self, word1: &str, word2: &str) -> Result<Composition> {
+        let output = self
+            .ai_client
+            .generate(&prompt_templates::composition(word1, word2))
+            .await?;
+        Ok(model_content::composition(word1, word2, &output)?)
     }
 }
 
@@ -200,6 +202,67 @@ pub fn mutate_for_terminal(config: &Config, term: &Term, mutation: Mutation<'_>)
         GitOutcome::Failed { warning } => warning,
     })?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Fixture;
+
+    #[async_trait::async_trait]
+    impl AiClient for Fixture {
+        async fn generate(&self, prompt: &str) -> Result<String> {
+            let (instructions, input) = prompt.rsplit_once("\nInput: ").unwrap();
+            assert!(instructions.contains("Return only one JSON object"));
+            let input: serde_json::Value = serde_json::from_str(input)?;
+            if input["text"] == "韧性" {
+                assert!(instructions.contains("Translate into English"));
+                Ok(r#"{"translation":"Resilience","definition":"Ability to recover."}"#.into())
+            } else if input["word1"] == "stay" && input["word2"] == "calm" {
+                Ok(r#"{"english":"It helps to stay calm when a plan changes.","chinese":"计划有变时保持冷静很有帮助。"}"#.into())
+            } else {
+                Ok("not JSON".into())
+            }
+        }
+
+        async fn test_connection(&self) -> Result<()> {
+            Ok(())
+        }
+    }
+
+    #[tokio::test]
+    async fn generates_structured_content_for_query_and_compose() {
+        let processor = TextProcessor {
+            ai_client: Box::new(Fixture),
+            config: Config {
+                ai_provider: "gemini".into(),
+                gemini_api_key: String::new(),
+                gemini_model_name: String::new(),
+                qwen_api_key: String::new(),
+                qwen_model_name: String::new(),
+                vocabulary_notebook_file: String::new(),
+                git_enabled: false,
+                git_remote_url: None,
+            },
+        };
+        let text = "韧性";
+        let result = processor
+            .explain(text, &classify_input(text))
+            .await
+            .unwrap();
+        assert_eq!(result.translation, "Resilience");
+        assert_eq!(
+            result.markdown,
+            "## 韧性\n\n> Ability to recover.\n\n**Resilience**"
+        );
+        let result = processor.compose_sentence("stay", "calm").await.unwrap();
+        assert_eq!(result.chinese, "计划有变时保持冷静很有帮助。");
+        assert!(matches!(
+            processor.compose_sentence("not", "recognized").await,
+            Err(err) if err.is::<model_content::InvalidModelContent>()
+        ));
+    }
 }
 
 fn make_skin() -> MadSkin {

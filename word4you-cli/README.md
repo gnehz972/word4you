@@ -115,6 +115,8 @@ Progress goes to stderr. Argument parser errors can exit before dispatch and are
 
 `query` returns `text`, `kind`, `translation`, `markdown`, and nullable `definition`, `pronunciation`, `example_en`, `example_zh`, and `tip`. Definitions are required for words and phrases, but sentences may contain only a translation. `compose` returns `word1`, `word2`, `english`, and `chinese`. `test` returns `connected: true` on success.
 
+For query and compose, the CLI prompts Gemini or Qwen for a JSON object containing only the generated content. Rust validates the fields and renders the notebook Markdown itself. The terminal and JSON modes use the same generation path; malformed model content returns `invalid_provider_output` in JSON mode.
+
 `save`, `delete`, and `update` return a `git` object with status `disabled`, `committed`, `synced`, or `failed`. `failed` includes a `warning`: the notebook already changed locally, so refresh it and do not retry the write. A local failure returns an error instead. Delete and update require an exact notebook timestamp.
 
 ## Interactive Mode

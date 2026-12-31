@@ -13,6 +13,7 @@ mod gemini_client;
 mod git_section_sync;
 mod git_utils;
 mod machine;
+mod model_content;
 mod notebook;
 mod prompt_templates;
 mod qwen_client;
@@ -250,7 +251,7 @@ async fn compose_sentence(_term: &Term, word1: &str, word2: &str) -> anyhow::Res
     let processor = TextProcessor::new(config)?;
 
     // Compose a sentence using both words
-    let result = processor.compose_sentence(word1, word2).await?;
+    let result = model_content::composition_markdown(&processor.compose_sentence(word1, word2).await?);
 
     println!("{}", result);
 
@@ -320,7 +321,7 @@ async fn interactive_compose_mode(term: &Term) -> anyhow::Result<()> {
         ))?;
 
         // Generate sentence
-        let result = processor.compose_sentence(word1, word2).await?;
+        let result = model_content::composition_markdown(&processor.compose_sentence(word1, word2).await?);
 
         // Display result
         term.write_line(&style("=".repeat(50)).blue().to_string())?;
