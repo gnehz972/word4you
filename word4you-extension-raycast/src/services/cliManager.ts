@@ -1,14 +1,8 @@
 import fs from "fs";
-import {
-  CLI_CONFIG,
-  createEnvironmentFromPreferences,
-  ensureVocabularyDirectoryExists,
-  getCliFilepath,
-  getDownloadUrl,
-  getVocabularyPath,
-} from "../config";
+import { CLI_CONFIG, createEnvironmentFromPreferences, getCliFilepath, getDownloadUrl } from "../config";
 import { downloadFile, verifyFileHash } from "../utils/downloadUtils";
-import { executeCliCommand, executeCliWithStatusUpdate } from "../utils/execUtils";
+import { executeCliCommand, executeMachineCli } from "../utils/execUtils";
+import { CliCommand, decodeCliReply } from "./cliContract";
 import { environment } from "@raycast/api";
 import path from "path";
 import { chmod, mkdir, rm } from "fs/promises";
@@ -24,62 +18,25 @@ export async function isRequiredCliInstalled(): Promise<boolean> {
   return await checkCliVersion(executablePath);
 }
 
-// Execute a CLI command with all the common setup steps
-export async function executeWordCliWithStatusUpdate(
-  args: string[],
-  options: {
-    onStatusUpdate?: (message: string) => void;
-  } = {},
-): Promise<boolean> {
-  try {
-    // Get executable path, downloading if necessary
-    const executablePath = getCliFilepath();
+type CliArguments = {
+  query: [text: string];
+  compose: [word1: string, word2: string];
+  save: [content: string];
+  delete: [timestamp: string];
+  update: [timestamp: string, content: string];
+};
 
-    // Use cross-platform path resolution for vocabulary file
-    const vocabularyPath = getVocabularyPath();
-
-    // Ensure the directory exists
-    ensureVocabularyDirectoryExists(vocabularyPath);
-
-    // Create environment variables from preferences
-    const env = createEnvironmentFromPreferences();
-
-    // Execute the command
-    return await executeCliWithStatusUpdate(executablePath, args, {
-      cwd: process.cwd(),
-      env: env,
-      onStatusUpdate: options.onStatusUpdate,
-    });
-  } catch (error: unknown) {
-    const errorMessage = error instanceof Error ? error.message : "Unknown error";
-
-    if (options.onStatusUpdate) {
-      options.onStatusUpdate(`Error: ${errorMessage}`);
-    }
-
-    return false;
-  }
-}
-
-// Execute a synchronous CLI command with all the common setup steps
-export async function executeWordCli(args: string[]): Promise<string> {
-  // Get executable path, downloading if necessary
-  const executablePath = getCliFilepath();
-
-  // Use cross-platform path resolution for vocabulary file
-  const vocabularyPath = getVocabularyPath();
-
-  // Ensure the directory exists
-  ensureVocabularyDirectoryExists(vocabularyPath);
-
-  // Create environment variables from preferences
-  const env = createEnvironmentFromPreferences();
-
-  // Execute the command synchronously
-  return executeCliCommand(executablePath, args, {
-    cwd: process.cwd(),
-    env: env,
+export async function executeWordCli<K extends CliCommand>(
+  command: K,
+  args: CliArguments[K],
+  onStatusUpdate?: (message: string) => void,
+) {
+  const commandArgs = command === "update" ? [`--content=${args[1]}`, "--", args[0]] : ["--", ...args];
+  const { stdout, exitCode } = await executeMachineCli(getCliFilepath(), ["--json", command, ...commandArgs], {
+    env: createEnvironmentFromPreferences(),
+    onStatusUpdate,
   });
+  return decodeCliReply(command, stdout, exitCode);
 }
 
 // Check if the CLI version matches the expected version

@@ -2,6 +2,10 @@
 
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 
+## Word4You sidecar
+
+The desktop app expects a CLI built from the same checkout. Build it with `cargo build --release --manifest-path ../word4you-cli/Cargo.toml` from this directory, then run `npm run tauri:dev` or `npm run tauri:build` to copy and bundle it. The sidecar uses the [JSON CLI contract](../word4you-cli/README.md#machine-readable-cli), not human-readable output. If Git fails after a local notebook change, the app refreshes the notebook and shows a warning instead of retrying.
+
 Currently, two official plugins are available:
 
 - [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)

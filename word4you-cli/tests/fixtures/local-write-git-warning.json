@@ -1,0 +1,1 @@
+{"version":1,"command":"save","ok":true,"data":{"git":{"status":"failed","warning":"Notebook changed locally, but the Git commit failed."}}}

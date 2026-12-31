@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { composeWords } from "../api";
-import { parseComposedSentence, pickRandomWords } from "../parser";
+import { pickRandomWords } from "../parser";
 import type { ComposedSentence, MdDefinition } from "../types";
 
 export function useCompose(definitions: MdDefinition[]) {
@@ -33,12 +33,7 @@ export function useCompose(definitions: MdDefinition[]) {
         throw new Error("Please enter both Word 1 and Word 2.");
       }
 
-      const raw = await composeWords(inputWord1, inputWord2);
-      const parsed = parseComposedSentence(raw, inputWord1, inputWord2);
-      if (!parsed) {
-        throw new Error("Failed to parse composed sentence output.");
-      }
-      setResult(parsed);
+      setResult(await composeWords(inputWord1, inputWord2));
     } catch (err) {
       setError(String(err));
     } finally {

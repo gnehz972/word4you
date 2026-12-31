@@ -1,6 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
 import { queryWord } from "../api";
-import { parseRawMdDefinition } from "../parser";
 import type { MdDefinition } from "../types";
 
 export function useDefinitionSearch(savedMap: Map<string, MdDefinition>) {
@@ -43,12 +42,7 @@ export function useDefinitionSearch(savedMap: Map<string, MdDefinition>) {
       setLoading(true);
       setAiResult(null);
       try {
-        const raw = await queryWord(query);
-        const parsed = parseRawMdDefinition(raw, query);
-        if (!parsed) {
-          throw new Error("Failed to parse query response");
-        }
-        setAiResult(parsed);
+        setAiResult(await queryWord(query));
         setLastQueriedText(query);
       } catch (err) {
         setError(String(err));

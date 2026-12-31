@@ -31,14 +31,23 @@ struct DeletedWordSection {
 
 pub struct GitSectionSynchronizer {
     config: Config,
-    term: Term,
+    term: SyncDiagnostics,
+}
+
+struct SyncDiagnostics(Option<Term>);
+
+impl SyncDiagnostics {
+    fn write_line(&self, message: &str) -> std::io::Result<()> {
+        match &self.0 {
+            Some(term) => term.write_line(message),
+            None => Ok(()),
+        }
+    }
 }
 
 impl GitSectionSynchronizer {
-    pub fn new(config: Config) -> Result<Self> {
-        let term = Term::stdout();
-
-        Ok(Self { config, term })
+    pub fn new(config: Config, terminal: Option<Term>) -> Self {
+        Self { config, term: SyncDiagnostics(terminal) }
     }
 
     pub fn sync_with_remote(&self) -> Result<SyncResult> {
@@ -51,11 +60,7 @@ impl GitSectionSynchronizer {
         // Fetch latest from remote
         self.term
             .write_line("📥 Fetching latest changes from remote...")?;
-        if let Err(e) = run_git_command(&["fetch", "origin"], work_dir) {
-            self.term
-                .write_line(&format!("⚠️  Could not fetch from remote: {}", e))?;
-            // Continue with local-only operation
-        }
+        run_git_command(&["fetch", "origin"], work_dir)?;
 
         // Check if this is a first-time sync (no common history)
         self.term.write_line("🔍 Checking repository history...")?;
@@ -287,17 +292,6 @@ impl GitSectionSynchronizer {
                     self.term.write_line(&format!("⚠️  Merge failed: {}", e))?;
                     return Err(e);
                 }
-            }
-        } else {
-            // No remote exists, just commit local content if any
-            if !local_content.is_empty() {
-                run_git_command(&["add", "."], work_dir)?;
-                run_git_command(
-                    &["commit", "-m", "Initial sync: local content only"],
-                    work_dir,
-                )?;
-                self.term
-                    .write_line("✅ Successfully committed local content")?;
             }
         }
 

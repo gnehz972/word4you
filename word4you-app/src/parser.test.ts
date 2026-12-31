@@ -3,7 +3,6 @@ import {
   chunkBySize,
   flashCardBack,
   flashCardFront,
-  parseComposedSentence,
   parseRawMdDefinition,
   parseSavedMdDefinitions,
   toFlashCardItem,
@@ -27,13 +26,15 @@ describe("parser", () => {
     expect(parsed[1].text).toBe("world");
   });
 
-  it("parses composed sentence and rebuilds markdown", () => {
+  it("renders a structured composition for saving in the notebook", () => {
     const raw = `## calm + focus\n\n- Stay calm and keep focus during the exam.\n\n- 考试时保持冷静并专注。`;
-    const sentence = parseComposedSentence(raw, "calm", "focus");
-    expect(sentence).not.toBeNull();
-    expect(sentence?.english).toContain("Stay calm");
-    const markdown = buildComposedSentenceMarkdown(sentence!);
-    expect(markdown).toContain("## calm + focus");
+    const markdown = buildComposedSentenceMarkdown({
+      word1: "calm",
+      word2: "focus",
+      english: "Stay calm and keep focus during the exam.",
+      chinese: "考试时保持冷静并专注。",
+    });
+    expect(markdown).toBe(raw);
   });
 
   it("chunks list and derives flash card text", () => {

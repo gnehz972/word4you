@@ -98,32 +98,24 @@ function App() {
     if (!search.aiResult) return;
 
     if (isExactMatch && search.matchedSavedDefinition?.timestamp) {
-      const ok = await mutations.updateWithContent(
+      await mutations.updateWithContent(
         search.matchedSavedDefinition.timestamp,
         search.aiResult.raw_output,
       );
-      if (ok) {
-        setStatus("Updated entry from fresh query.");
-      }
       return;
     }
 
-    const ok = await mutations.save(search.aiResult.raw_output);
-    if (ok) {
-      setStatus("Saved entry.");
-    }
+    await mutations.save(search.aiResult.raw_output);
   };
 
   const handleDelete = async (timestamp: string) => {
     setGlobalError("");
-    const ok = await mutations.remove(timestamp);
-    if (ok) setStatus("Deleted entry.");
+    await mutations.remove(timestamp);
   };
 
   const handleComposeSave = async (content: string) => {
     setGlobalError("");
-    const ok = await mutations.save(content);
-    if (ok) setStatus("Saved composed sentence.");
+    await mutations.save(content, "Saved composed sentence.");
   };
 
   const runPreviewImport = async () => {

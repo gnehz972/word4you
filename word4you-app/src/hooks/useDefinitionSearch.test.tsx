@@ -4,6 +4,17 @@ import type { MdDefinition } from "../types";
 import { useDefinitionSearch } from "./useDefinitionSearch";
 
 const queryWordMock = vi.fn();
+const generated: MdDefinition = {
+  text: "hello",
+  pronunciation: "həˈloʊ",
+  definition: "greeting",
+  chinese: "你好",
+  example_en: "",
+  example_zh: "",
+  tip: "",
+  raw_output: "## hello\n\n*/həˈloʊ/*\n> greeting\n**你好**",
+  timestamp: "",
+};
 
 vi.mock("../api", () => ({
   queryWord: (...args: unknown[]) => queryWordMock(...args),
@@ -28,7 +39,7 @@ describe("useDefinitionSearch", () => {
     };
     const map = new Map<string, MdDefinition>([["hello", local]]);
     const { result } = renderHook(() => useDefinitionSearch(map));
-    queryWordMock.mockResolvedValue(`*/həˈloʊ/*\n> greeting\n**你好**`);
+    queryWordMock.mockResolvedValue(generated);
 
     await act(async () => {
       await result.current.search("hello");
@@ -41,7 +52,7 @@ describe("useDefinitionSearch", () => {
   });
 
   it("queries and stores ai result for unknown word", async () => {
-    queryWordMock.mockResolvedValue(`*/həˈloʊ/*\n> greeting\n**你好**`);
+    queryWordMock.mockResolvedValue(generated);
     const { result } = renderHook(() => useDefinitionSearch(new Map()));
 
     await act(async () => {
@@ -49,11 +60,11 @@ describe("useDefinitionSearch", () => {
     });
 
     expect(queryWordMock).toHaveBeenCalledWith("hello");
-    expect(result.current.aiResult?.text).toBe("hello");
+    expect(result.current.aiResult).toEqual(generated);
   });
 
   it("clears aiResult immediately when input text changes", async () => {
-    queryWordMock.mockResolvedValue(`*/həˈloʊ/*\n> greeting\n**你好**`);
+    queryWordMock.mockResolvedValue(generated);
     const { result } = renderHook(() => useDefinitionSearch(new Map()));
 
     await act(async () => {

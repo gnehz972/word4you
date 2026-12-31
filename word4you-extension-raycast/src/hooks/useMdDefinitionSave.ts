@@ -10,34 +10,21 @@ export function useMdDefinitionSave(onMdDefinitionSaved?: () => Promise<void>, o
 
     setIsSaving(true);
 
-    const toast = await showToast({
-      style: Toast.Style.Animated,
-      title: "Saving...",
-    });
-
-    const success = await saveMdDefinitionToVocabulary(content, (message: string) => {
-      toast.message = message;
-    });
-
-    if (success) {
-      toast.style = Toast.Style.Success;
-      toast.title = "Entry saved";
-
-      // Reload saved md definitions to include the new content
-      if (onMdDefinitionSaved) {
-        await onMdDefinitionSaved();
+    try {
+      const toast = await showToast({ style: Toast.Style.Animated, title: "Saving..." });
+      const result = await saveMdDefinitionToVocabulary(content, (message) => {
+        toast.message = message;
+      });
+      toast.style = result.ok ? Toast.Style.Success : Toast.Style.Failure;
+      toast.title = result.ok ? "Entry saved" : "Failed to save entry";
+      toast.message = result.ok ? result.warning : result.error;
+      if (result.ok) {
+        await onMdDefinitionSaved?.();
+        onAiResultCleared?.();
       }
-
-      // Clear AI result since it's now saved
-      if (onAiResultCleared) {
-        onAiResultCleared();
-      }
-    } else {
-      toast.style = Toast.Style.Failure;
-      toast.title = "Failed to save entry";
+    } finally {
+      setIsSaving(false);
     }
-
-    setIsSaving(false);
   };
 
   return {

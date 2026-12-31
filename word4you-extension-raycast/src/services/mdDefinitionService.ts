@@ -1,6 +1,7 @@
 import fs from "fs";
 import { MdDefinition } from "../types";
-import { executeWordCliWithStatusUpdate, executeWordCli } from "./cliManager";
+import { executeWordCli } from "./cliManager";
+import { NotebookChange } from "./cliContract";
 
 export function parseRawMdDefinition(output: string, text: string): MdDefinition | null {
   try {
@@ -84,14 +85,7 @@ export interface MdDefinitionResult {
 
 export async function getMdDefinitionExplanation(text: string): Promise<MdDefinitionResult> {
   try {
-    const output = await executeWordCli(["query", text, "--raw"]);
-    const definition = parseRawMdDefinition(output, text);
-    if (definition) {
-      return { definition, error: null };
-    } else {
-      // Parsing failed, show the raw output as error
-      return { definition: null, error: output.trim() || "Failed to parse the response" };
-    }
+    return { definition: await executeWordCli("query", [text]), error: null };
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : "Unknown error occurred";
     console.error("Error getting md definition explanation:", errorMessage);
@@ -99,61 +93,31 @@ export async function getMdDefinitionExplanation(text: string): Promise<MdDefini
   }
 }
 
-export async function saveMdDefinitionToVocabulary(
-  content: string,
-  onStatusUpdate?: (message: string) => void,
-): Promise<boolean> {
+type MutationResult = { ok: true; warning?: string } | { ok: false; error: string };
+
+async function mutationResult(result: Promise<NotebookChange>): Promise<MutationResult> {
   try {
-    const result = await executeWordCliWithStatusUpdate(["save", content], { onStatusUpdate });
-
-    if (!result) {
-      console.error(`Save failed for content`, content);
-    }
-
-    return result;
+    const { git } = await result;
+    return { ok: true, warning: git.status === "failed" ? git.warning : undefined };
   } catch (error) {
-    console.error("Error in saveMdDefinitionToVocabulary:", error);
-    return false;
+    return { ok: false, error: error instanceof Error ? error.message : "Could not change the vocabulary notebook." };
   }
 }
 
-export async function deleteMdDefinitionFromVocabulary(
-  timestamp: string,
-  onStatusUpdate?: (message: string) => void,
-): Promise<boolean> {
-  try {
-    const result = await executeWordCliWithStatusUpdate(["delete", timestamp], { onStatusUpdate });
-
-    if (!result) {
-      console.error(`Delete failed for timestamp: ${timestamp}`);
-    }
-
-    return result;
-  } catch (error) {
-    console.error("Error in deleteMdDefinitionFromVocabulary:", error);
-    return false;
-  }
+export function saveMdDefinitionToVocabulary(content: string, onStatusUpdate?: (message: string) => void) {
+  return mutationResult(executeWordCli("save", [content], onStatusUpdate));
 }
 
-export async function updateMdDefinitionInVocabulary(
+export function deleteMdDefinitionFromVocabulary(timestamp: string, onStatusUpdate?: (message: string) => void) {
+  return mutationResult(executeWordCli("delete", [timestamp], onStatusUpdate));
+}
+
+export function updateMdDefinitionInVocabulary(
   timestamp: string,
   content: string,
   onStatusUpdate?: (message: string) => void,
-): Promise<boolean> {
-  try {
-    const result = await executeWordCliWithStatusUpdate(["update", timestamp, "--content", content], {
-      onStatusUpdate,
-    });
-
-    if (!result) {
-      console.error(`Update failed for timestamp: ${timestamp}`);
-    }
-
-    return result;
-  } catch (error) {
-    console.error("Error in updateMdDefinitionInVocabulary:", error);
-    return false;
-  }
+) {
+  return mutationResult(executeWordCli("update", [timestamp, content], onStatusUpdate));
 }
 
 // Parse saved md definitions from the vocabulary notebook

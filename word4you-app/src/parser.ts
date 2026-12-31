@@ -91,48 +91,7 @@ export function parseSavedMdDefinitions(rawNotebook: string): MdDefinition[] {
   return parsed;
 }
 
-export function parseComposedSentence(
-  output: string,
-  word1: string,
-  word2: string,
-): ComposedSentence | null {
-  try {
-    const lines = output
-      .split("\n")
-      .map((line) => line.trim())
-      .filter((line) => line.length > 0);
-
-    let english = "";
-    let chinese = "";
-    for (const line of lines) {
-      if (line.startsWith("## ") && line.includes("+")) continue;
-      if (line.startsWith("- ") && !english) {
-        const text = line.replace(/^- /, "");
-        if (!/[\u4e00-\u9fa5]/.test(text)) {
-          english = text;
-          continue;
-        }
-      }
-      if (line.startsWith("- ") && english && !chinese) {
-        const text = line.replace(/^- /, "");
-        if (/[\u4e00-\u9fa5]/.test(text)) {
-          chinese = text;
-        }
-      }
-    }
-
-    if (!english || !chinese) {
-      return null;
-    }
-
-    return { english, chinese, word1, word2, raw_output: output };
-  } catch (error) {
-    console.error("Failed to parse composed sentence", error);
-    return null;
-  }
-}
-
-export function buildComposedSentenceMarkdown(composed: ComposedSentence): string {
+export function buildComposedSentenceMarkdown(composed: Omit<ComposedSentence, "raw_output">): string {
   const title = composed.word2.trim() ? `${composed.word1} + ${composed.word2}` : composed.word1;
   return `## ${title}\n\n- ${composed.english}\n\n- ${composed.chinese}`;
 }
