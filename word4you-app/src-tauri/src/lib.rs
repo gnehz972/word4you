@@ -1,3 +1,9 @@
+#[path = "../../../word4you-cli/src/cli_contract.rs"]
+mod cli_contract;
+mod sidecar_reply;
+
+use cli_contract::{CommandName, Composition, Connection, Definition, NotebookChange};
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::fs;
@@ -210,32 +216,31 @@ fn import_preview(existing_content: &str, source_content: &str) -> ImportPreview
     }
 }
 
-async fn run_word4you_sidecar(
+async fn run_word4you_sidecar<T: DeserializeOwned>(
     app: AppHandle,
+    command: CommandName,
     args: Vec<String>,
     settings: AppSettings,
-) -> Result<String, String> {
+) -> Result<T, String> {
+    let name = match command {
+        CommandName::Query => "query",
+        CommandName::Compose => "compose",
+        CommandName::Save => "save",
+        CommandName::Delete => "delete",
+        CommandName::Update => "update",
+        CommandName::Test => "test",
+    };
     let output = app
         .shell()
         .sidecar("word4you")
         .map_err(|err| format!("Failed to create sidecar command: {err}"))?
-        .args(args)
+        .args(["--json".to_owned(), name.to_owned()].into_iter().chain(args))
         .envs(settings_env(&settings))
         .output()
         .await
         .map_err(|err| format!("Failed to execute sidecar: {err}"))?;
 
-    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-    if output.status.success() {
-        Ok(stdout)
-    } else if !stderr.is_empty() {
-        Err(stderr)
-    } else if !stdout.is_empty() {
-        Err(stdout)
-    } else {
-        Err("Word4You sidecar failed without output".to_string())
-    }
+    sidecar_reply::decode(command, output.status.code(), &output.stdout)
 }
 
 #[tauri::command]
@@ -266,51 +271,49 @@ fn load_saved_entries(app: AppHandle) -> Result<String, String> {
 }
 
 #[tauri::command]
-async fn query_word(app: AppHandle, text: String) -> Result<String, String> {
+async fn query_word(app: AppHandle, text: String) -> Result<Definition, String> {
     let settings = read_settings(&app)?;
-    run_word4you_sidecar(app, vec!["query".to_string(), text, "--raw".to_string()], settings).await
+    run_word4you_sidecar(app, CommandName::Query, vec!["--".into(), text], settings).await
 }
 
 #[tauri::command]
-async fn save_entry(app: AppHandle, content: String) -> Result<String, String> {
+async fn save_entry(app: AppHandle, content: String) -> Result<NotebookChange, String> {
     let settings = read_settings(&app)?;
-    run_word4you_sidecar(app, vec!["save".to_string(), content], settings).await
+    run_word4you_sidecar(app, CommandName::Save, vec!["--".into(), content], settings).await
 }
 
 #[tauri::command]
-async fn delete_entry(app: AppHandle, timestamp: String) -> Result<String, String> {
+async fn delete_entry(app: AppHandle, timestamp: String) -> Result<NotebookChange, String> {
     let settings = read_settings(&app)?;
-    run_word4you_sidecar(app, vec!["delete".to_string(), timestamp], settings).await
+    run_word4you_sidecar(app, CommandName::Delete, vec!["--".into(), timestamp], settings).await
 }
 
 #[tauri::command]
-async fn update_entry(app: AppHandle, timestamp: String, content: String) -> Result<String, String> {
+async fn update_entry(app: AppHandle, timestamp: String, content: String) -> Result<NotebookChange, String> {
     let settings = read_settings(&app)?;
     run_word4you_sidecar(
         app,
-        vec![
-            "update".to_string(),
-            timestamp,
-            "--content".to_string(),
-            content,
-        ],
+        CommandName::Update,
+        vec![format!("--content={content}"), "--".into(), timestamp],
         settings,
     )
     .await
 }
 
 #[tauri::command]
-async fn compose_words(app: AppHandle, word1: String, word2: String) -> Result<String, String> {
+async fn compose_words(app: AppHandle, word1: String, word2: String) -> Result<Composition, String> {
     let settings = read_settings(&app)?;
-    run_word4you_sidecar(app, vec!["compose".to_string(), word1, word2], settings).await
+    run_word4you_sidecar(app, CommandName::Compose, vec!["--".into(), word1, word2], settings).await
 }
 
 #[tauri::command]
 async fn test_connection(app: AppHandle) -> Result<bool, String> {
     let settings = read_settings(&app)?;
-    let output = run_word4you_sidecar(app, vec!["test".to_string()], settings).await?;
-    let lower = output.to_lowercase();
-    Ok(lower.contains("successful") && !lower.contains("failed"))
+    let result: Connection = run_word4you_sidecar(app, CommandName::Test, vec![], settings).await?;
+    if !result.connected {
+        return Err("Word4You sidecar returned an invalid connection result.".into());
+    }
+    Ok(true)
 }
 
 #[tauri::command]

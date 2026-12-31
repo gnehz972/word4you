@@ -1,39 +1,40 @@
-use crate::ai_client::AiClient;
+use crate::ai_client::{AiClient, AiProvider};
+use crate::cli_contract::{Composition, Definition, GitOutcome};
 use crate::config::Config;
 use crate::gemini_client::GeminiClient;
-use crate::git_section_sync::{GitSectionSynchronizer, SyncResult};
-use crate::git_utils::{commit, init_git_repo};
-use crate::prompt_templates::PromptTemplates;
+use crate::notebook::{self, Mutation};
 use crate::qwen_client::QwenClient;
-use crate::utils::{
-    classify_input, delete_from_vocabulary_notebook, get_work_dir, prepend_to_vocabulary_notebook,
-    validate_text, InputType,
-};
+use crate::utils::{classify_input, validate_text, InputClassification, InputType};
+use crate::{model_content, prompt_templates};
 use anyhow::Result;
 use console::{style, Term};
 use dialoguer::Select;
 use termimad::*;
 
 pub struct TextProcessor {
-    ai_client: Box<dyn AiClient + Send + Sync>,
-    pub config: Config,
+    ai_client: Box<dyn AiClient>,
+    config: Config,
 }
 
 impl TextProcessor {
-    pub fn new(config: Config) -> Self {
-        let ai_client: Box<dyn AiClient + Send + Sync> = match config.ai_provider.as_str() {
-            "qwen" => {
-                if config.qwen_api_key.is_empty() {
-                    panic!("QWEN API key not configured");
+    pub fn new(config: Config) -> Result<Self> {
+        let provider = config
+            .ai_provider
+            .parse::<AiProvider>()
+            .map_err(|_| anyhow::anyhow!("AI provider must be gemini or qwen."))?;
+        let ai_client: Box<dyn AiClient> = match provider {
+            AiProvider::Qwen => {
+                if config.qwen_api_key.trim().is_empty() {
+                    anyhow::bail!("Qwen API key is not configured.");
                 }
                 Box::new(QwenClient::new(
                     config.qwen_api_key.clone(),
                     config.qwen_model_name.clone(),
                 ))
             }
-            "gemini" | _ => {
-                if config.gemini_api_key.is_empty() {
-                    panic!("Gemini API key not configured");
+            AiProvider::Gemini => {
+                if config.gemini_api_key.trim().is_empty() {
+                    anyhow::bail!("Gemini API key is not configured.");
                 }
                 Box::new(GeminiClient::new(
                     config.gemini_api_key.clone(),
@@ -42,26 +43,17 @@ impl TextProcessor {
             }
         };
 
-        Self { ai_client, config }
+        Ok(Self { ai_client, config })
     }
 
-    pub async fn process_text(
-        &self,
-        term: &Term,
-        text: &str,
-        raw: bool,
-        _prompt_template: &str,
-    ) -> Result<()> {
+    pub async fn process_text(&self, term: &Term, text: &str) -> Result<()> {
         // Validate input text
         validate_text(text)?;
 
         // Classify the input (language and type)
         let classification = classify_input(text);
 
-        // Get the appropriate prompt template based on classification
-        let prompt_template = PromptTemplates::get_template(&classification);
-
-        if !raw {
+        {
             let lang_str = match classification.language {
                 crate::utils::Language::English => "English",
                 crate::utils::Language::Chinese => "Chinese",
@@ -83,18 +75,7 @@ impl TextProcessor {
             ))?;
         }
 
-        // Get explanation from AI provider using the appropriate template
-        let mut explanation = Box::new(
-            self.ai_client
-                .get_text_explanation(text, &prompt_template)
-                .await?,
-        );
-
-        // If raw mode, just print the response and return
-        if raw {
-            println!("{}", explanation);
-            return Ok(());
-        }
+        let mut explanation = self.explain(text, &classification).await?.markdown;
 
         // Display the explanation with beautiful markdown rendering
         let content_type = match classification.input_type {
@@ -145,7 +126,7 @@ impl TextProcessor {
             match selection {
                 0 => {
                     // Save to vocabulary notebook using the shared method
-                    self.save_text(term, &explanation)?;
+                    mutate_for_terminal(&self.config, term, Mutation::Save(&explanation))?;
                     return Ok(());
                 }
                 1 => {
@@ -156,11 +137,7 @@ impl TextProcessor {
                 2 => {
                     // Regenerate explanation
                     term.write_line("🔄 Regenerating explanation...")?;
-                    let new_explanation = self
-                        .ai_client
-                        .get_text_explanation(text, &prompt_template)
-                        .await?;
-                    explanation = Box::new(new_explanation);
+                    explanation = self.explain(text, &classification).await?.markdown;
 
                     term.write_line(&format!("\n📖 New {} Explanation:", content_type))?;
                     term.write_line(&style("=".repeat(50)).blue().to_string())?;
@@ -181,124 +158,110 @@ impl TextProcessor {
         }
     }
 
-    pub async fn test_api_connection(&self) -> Result<bool> {
+    pub async fn explain(
+        &self,
+        text: &str,
+        classification: &InputClassification,
+    ) -> Result<Definition> {
+        let output = self
+            .ai_client
+            .generate(&prompt_templates::explanation(text, classification))
+            .await?;
+        Ok(model_content::definition(
+            text,
+            &classification.input_type,
+            &output,
+        )?)
+    }
+
+    pub async fn test_api_connection(&self) -> Result<()> {
         self.ai_client.test_connection().await
     }
 
-    /// Compose a sentence using two words and return the result
-    pub async fn compose_sentence(&self, word1: &str, word2: &str) -> Result<String> {
-        let prompt_template = PromptTemplates::compose_sentence_template();
-        let words_text = format!("\"{}\", \"{}\"", word1, word2);
-
-        let result = self
+    pub async fn compose_sentence(&self, word1: &str, word2: &str) -> Result<Composition> {
+        let output = self
             .ai_client
-            .get_text_explanation(&words_text, &prompt_template)
+            .generate(&prompt_templates::composition(word1, word2))
             .await?;
-
-        Ok(result)
+        Ok(model_content::composition(word1, word2, &output)?)
     }
+}
 
-    pub fn save_text(&self, term: &Term, content: &str) -> Result<()> {
-        term.write_line("💾 Saving content to vocabulary notebook...")?;
+pub fn mutate_for_terminal(config: &Config, term: &Term, mutation: Mutation<'_>) -> Result<()> {
+    let outcome = notebook::apply(
+        config,
+        mutation,
+        |message| println!("{message}"),
+        Some(term.clone()),
+    )?;
+    term.write_line("✅ Successfully changed vocabulary notebook locally")?;
+    term.write_line(match &outcome {
+        GitOutcome::Disabled => "ℹ️ Git operations disabled (GIT_ENABLED=false)",
+        GitOutcome::Committed => "✅ Successfully committed changes locally",
+        GitOutcome::Synced => "✅ Successfully synchronized vocabulary notebook",
+        GitOutcome::Failed { warning } => warning,
+    })?;
+    Ok(())
+}
 
-        // Save to vocabulary notebook
-        prepend_to_vocabulary_notebook(&self.config.vocabulary_notebook_file, content)?;
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-        // Commit changes only if git is enabled
-        term.write_line("✅ Successfully saved content locally")?;
+    struct Fixture;
 
-        self.commit_and_push(term, "content", "Save")?;
-
-        Ok(())
-    }
-
-    pub fn delete_text(&self, term: &Term, timestamp: &str) -> Result<()> {
-        term.write_line(&format!(
-            "🗑️  Deleting entry with timestamp '{}' from vocabulary notebook...",
-            timestamp
-        ))?;
-
-        // Delete from vocabulary notebook by timestamp
-        delete_from_vocabulary_notebook(&self.config.vocabulary_notebook_file, timestamp)?;
-
-        // Commit changes only if git is enabled
-        term.write_line("✅ Successfully deleted entry locally")?;
-
-        self.commit_and_push(term, timestamp, "Delete")?;
-
-        Ok(())
-    }
-
-    pub fn update_text(&self, term: &Term, timestamp: &str, content: &str) -> Result<()> {
-        term.write_line(&format!(
-            "🔄 Updating entry with timestamp '{}' in vocabulary notebook...",
-            timestamp
-        ))?;
-
-        // First, try to delete the entry by timestamp if it exists
-        delete_from_vocabulary_notebook(&self.config.vocabulary_notebook_file, timestamp)?;
-
-        // Then save the new content
-        prepend_to_vocabulary_notebook(&self.config.vocabulary_notebook_file, content)?;
-
-        // Commit changes only if git is enabled
-        term.write_line("✅ Successfully updated entry locally")?;
-
-        self.commit_and_push(term, timestamp, "Update")?;
-
-        Ok(())
-    }
-
-    fn commit_and_push(&self, term: &Term, text: &str, operation: &str) -> Result<()> {
-        if self.config.git_enabled {
-            let work_dir = get_work_dir(&self.config.vocabulary_notebook_file)?;
-            // Initialize git repository if it doesn't exist
-            init_git_repo(&work_dir, self.config.git_remote_url.as_deref())?;
-            // Commit changes locally
-            term.write_line("📝 Committing changes locally...")?;
-            self.commit_local_changes(text, operation)?;
-
-            if self.config.git_remote_url.is_some() {
-                // Then perform section-aware sync
-                self.sync_with_remote()?;
+    #[async_trait::async_trait]
+    impl AiClient for Fixture {
+        async fn generate(&self, prompt: &str) -> Result<String> {
+            let (instructions, input) = prompt.rsplit_once("\nInput: ").unwrap();
+            assert!(instructions.contains("Return only one JSON object"));
+            let input: serde_json::Value = serde_json::from_str(input)?;
+            if input["text"] == "韧性" {
+                assert!(instructions.contains("Translate into English"));
+                Ok(r#"{"translation":"Resilience","definition":"Ability to recover."}"#.into())
+            } else if input["word1"] == "stay" && input["word2"] == "calm" {
+                Ok(r#"{"english":"It helps to stay calm when a plan changes.","chinese":"计划有变时保持冷静很有帮助。"}"#.into())
+            } else {
+                Ok("not JSON".into())
             }
-        } else {
-            term.write_line("ℹ️  Git operations disabled (GIT_ENABLED=false)")?;
         }
 
-        Ok(())
+        async fn test_connection(&self) -> Result<()> {
+            Ok(())
+        }
     }
 
-    /// Helper method to commit local changes before sync
-    fn commit_local_changes(&self, text: &str, operation: &str) -> Result<()> {
-        let commit_message = format!(
-            "{} text: {} - {}",
-            operation,
-            text,
-            chrono::Utc::now().format("%Y-%m-%d %H:%M:%S")
+    #[tokio::test]
+    async fn generates_structured_content_for_query_and_compose() {
+        let processor = TextProcessor {
+            ai_client: Box::new(Fixture),
+            config: Config {
+                ai_provider: "gemini".into(),
+                gemini_api_key: String::new(),
+                gemini_model_name: String::new(),
+                qwen_api_key: String::new(),
+                qwen_model_name: String::new(),
+                vocabulary_notebook_file: String::new(),
+                git_enabled: false,
+                git_remote_url: None,
+            },
+        };
+        let text = "韧性";
+        let result = processor
+            .explain(text, &classify_input(text))
+            .await
+            .unwrap();
+        assert_eq!(result.translation, "Resilience");
+        assert_eq!(
+            result.markdown,
+            "## 韧性\n\n> Ability to recover.\n\n**Resilience**"
         );
-        commit(&commit_message, &self.config.vocabulary_notebook_file)?;
-
-        Ok(())
-    }
-
-    /// Section-aware synchronization that uses git's change detection
-    fn sync_with_remote(&self) -> Result<()> {
-        // Create section synchronizer
-        let synchronizer = GitSectionSynchronizer::new(self.config.clone())?;
-
-        // Perform section-aware sync
-        match synchronizer.sync_with_remote() {
-            Ok(SyncResult::Success) => {
-                println!("✅ Successfully synchronized vocabulary notebook");
-                Ok(())
-            }
-            Ok(SyncResult::FAIL) => {
-                println!("ℹ️ Failed to synchronize");
-                Ok(())
-            }
-            Err(e) => Err(e),
-        }
+        let result = processor.compose_sentence("stay", "calm").await.unwrap();
+        assert_eq!(result.chinese, "计划有变时保持冷静很有帮助。");
+        assert!(matches!(
+            processor.compose_sentence("not", "recognized").await,
+            Err(err) if err.is::<model_content::InvalidModelContent>()
+        ));
     }
 }
 

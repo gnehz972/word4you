@@ -45,50 +45,31 @@ pub struct QwenClient {
     pub client: Client,
     pub api_key: String,
     pub base_url: String,
+    model_name: String,
 }
 
 impl QwenClient {
-    pub fn new(api_key: String, _model_name: String) -> Self {
+    pub fn new(api_key: String, model_name: String) -> Self {
         let base_url =
             "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions".to_string();
         Self {
             client: Client::new(),
             api_key,
             base_url,
+            model_name,
         }
     }
 }
 
 #[async_trait::async_trait]
 impl AiClient for QwenClient {
-    async fn get_text_explanation(&self, text: &str, prompt_template: &str) -> Result<String> {
-        let prompt = prompt_template.replace("[INSERT TEXT HERE]", text);
-
-        let request = QwenRequest {
-            model: "qwen-flash".to_string(), // Default model, can be overridden
-            messages: vec![Message {
-                role: "user".to_string(),
-                content: prompt,
-            }],
-            temperature: 0.7,
-            max_tokens: 1000,
-        };
-
-        let response = self
-            .client
-            .post(&self.base_url)
-            .header("Authorization", format!("Bearer {}", self.api_key))
-            .header("Content-Type", "application/json")
-            .json(&request)
-            .send()
-            .await?;
-
-        if !response.status().is_success() {
-            let error_text = response.text().await?;
-            return Err(anyhow!("QWEN API error: {}", error_text));
-        }
-
-        let qwen_response: QwenResponse = response.json().await?;
+    async fn generate(&self, prompt: &str) -> Result<String> {
+        let qwen_response: QwenResponse = self
+            .request(prompt, 1000)
+            .await?
+            .json()
+            .await
+            .map_err(reqwest::Error::without_url)?;
 
         if let Some(choice) = qwen_response.choices.first() {
             return Ok(choice.message.content.clone().trim().to_string());
@@ -97,36 +78,34 @@ impl AiClient for QwenClient {
         Err(anyhow!("No response received from QWEN API"))
     }
 
-    async fn test_connection(&self) -> Result<bool> {
+    async fn test_connection(&self) -> Result<()> {
+        self.request("Hello", 10).await?;
+        Ok(())
+    }
+}
+
+impl QwenClient {
+    async fn request(&self, prompt: &str, max_tokens: u32) -> Result<reqwest::Response> {
         let request = QwenRequest {
-            model: "qwen-flash".to_string(),
+            model: self.model_name.clone(),
             messages: vec![Message {
                 role: "user".to_string(),
-                content: "Hello".to_string(),
+                content: prompt.to_owned(),
             }],
             temperature: 0.7,
-            max_tokens: 10,
+            max_tokens,
         };
 
-        let response = self
+        Ok(self
             .client
             .post(&self.base_url)
-            .header("Authorization", format!("Bearer {}", self.api_key))
-            .header("Content-Type", "application/json")
+            .timeout(std::time::Duration::from_secs(25))
+            .bearer_auth(&self.api_key)
             .json(&request)
             .send()
-            .await;
-
-        match response {
-            Ok(resp) => {
-                if resp.status().is_success() {
-                    Ok(true)
-                } else {
-                    Ok(false)
-                }
-            }
-            Err(_) => Ok(false),
-        }
+            .await
+            .and_then(reqwest::Response::error_for_status)
+            .map_err(reqwest::Error::without_url)?)
     }
 }
 

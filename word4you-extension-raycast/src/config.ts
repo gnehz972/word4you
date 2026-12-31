@@ -16,8 +16,7 @@ export interface Preferences {
 
 // CLI Download Configuration
 export const CLI_CONFIG = {
-  // GitHub release version and base URL
-  version: "v1.2.1",
+  version: "v2.0.0",
   baseUrl: "https://github.com/gnehz972/word4you/releases/download",
 
   // Platform-specific asset names
@@ -28,8 +27,8 @@ export const CLI_CONFIG = {
 
   // Expected SHA256 hashes for verification
   hashes: {
-    "word4you-aarch64-apple-darwin": "61a0c962117a03be96599422d79df3a2b28056fa50af5301f5a07caef95252e9",
-    "word4you-x86_64-apple-darwin": "dfba2e082ed72dbd516f8c8183ed6c790561c74b1f5aaa58baed781a75154a3d",
+    "word4you-aarch64-apple-darwin": "8613d79fa332113e339deefb3730694f0f6e54021a995a47681ce2980e1e6cc6",
+    "word4you-x86_64-apple-darwin": "336fd6d2af812213d5c38fa67d74723a83401d3c23011d9975ddad0e84f759ee",
   },
 } as const;
 

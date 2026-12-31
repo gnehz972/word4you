@@ -1,9 +1,9 @@
 use anyhow::Result;
 
 #[async_trait::async_trait]
-pub trait AiClient {
-    async fn get_text_explanation(&self, text: &str, prompt_template: &str) -> Result<String>;
-    async fn test_connection(&self) -> Result<bool>;
+pub trait AiClient: Send + Sync {
+    async fn generate(&self, prompt: &str) -> Result<String>;
+    async fn test_connection(&self) -> Result<()>;
 }
 
 pub enum AiProvider {

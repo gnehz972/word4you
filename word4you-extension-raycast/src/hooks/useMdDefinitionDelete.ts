@@ -8,13 +8,14 @@ export function useMdDefinitionDelete(onMdDefinitionDeleted?: () => Promise<void
       title: `Deleting...`,
     });
 
-    const success = await deleteMdDefinitionFromVocabulary(timestamp, (message: string) => {
+    const result = await deleteMdDefinitionFromVocabulary(timestamp, (message: string) => {
       toast.message = message;
     });
 
-    if (success) {
+    if (result.ok) {
       toast.style = Toast.Style.Success;
       toast.title = "Entry deleted";
+      toast.message = result.warning;
 
       if (onMdDefinitionDeleted) {
         await onMdDefinitionDeleted();
@@ -22,6 +23,7 @@ export function useMdDefinitionDelete(onMdDefinitionDeleted?: () => Promise<void
     } else {
       toast.style = Toast.Style.Failure;
       toast.title = "Failed to delete entry";
+      toast.message = result.error;
     }
   };
 

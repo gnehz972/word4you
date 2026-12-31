@@ -18,13 +18,18 @@ pub struct Config {
 
 impl Config {
     pub fn load() -> Result<Self> {
-        // Check if WORD4YOU_GEMINI_API_KEY environment variable is set
-        // If it is, load all configuration from environment variables
-        // If not, fallback to loading all configuration from TOML config file
+        Self::load_settings(true)
+    }
 
+    pub fn load_for_notebook() -> Result<Self> {
+        Self::load_settings(false)
+    }
+
+    fn load_settings(require_ai: bool) -> Result<Self> {
         let ai_provider = env::var("WORD4YOU_AI_PROVIDER").unwrap_or_else(|_| "gemini".to_string());
-        let gemini_api_key = env::var("WORD4YOU_GEMINI_API_KEY");
-        let _qwen_api_key = env::var("WORD4YOU_QWEN_API_KEY");
+        let use_environment = env::var_os("WORD4YOU_GEMINI_API_KEY").is_some()
+            || env::var_os("WORD4YOU_QWEN_API_KEY").is_some()
+            || (!require_ai && env::var_os("WORD4YOU_VOCABULARY_BASE_DIR").is_some());
 
         let (
             ai_provider,
@@ -35,8 +40,9 @@ impl Config {
             vocabulary_base_dir_raw,
             git_enabled,
             git_remote_url,
-        ) = if let Ok(gemini_key) = gemini_api_key {
+        ) = if use_environment {
             // Load all configuration from environment variables
+            let gemini_key = env::var("WORD4YOU_GEMINI_API_KEY").unwrap_or_default();
             let gemini_model = env::var("WORD4YOU_GEMINI_MODEL_NAME")
                 .unwrap_or_else(|_| "gemini-2.5-flash-lite".to_string());
             let qwen_key = env::var("WORD4YOU_QWEN_API_KEY").unwrap_or_else(|_| "".to_string());
@@ -72,7 +78,7 @@ impl Config {
             let user_config = ConfigManager::load_config()?;
 
             // Check if we have at least one API key
-            if user_config.gemini_api_key.is_empty() && user_config.qwen_api_key.is_empty() {
+            if require_ai && user_config.gemini_api_key.is_empty() && user_config.qwen_api_key.is_empty() {
                 return Err(anyhow!(
                         "No API key found in configuration. Run 'word4you config' to update your configuration."
                     ));
@@ -96,11 +102,6 @@ impl Config {
         // Create word4you subdirectory path
         let mut word4you_dir = PathBuf::from(vocabulary_base_dir);
         word4you_dir.push("word4you");
-
-        // Create the directory if it doesn't exist
-        if !word4you_dir.exists() {
-            std::fs::create_dir_all(&word4you_dir)?;
-        }
 
         // Create vocabulary notebook file path
         let mut vocabulary_notebook_file = word4you_dir.clone();

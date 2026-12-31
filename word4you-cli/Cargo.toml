@@ -1,6 +1,6 @@
 [package]
 name = "word4you"
-version = "1.2.1"
+version = "2.0.0"
 edition = "2021"
 authors = ["gnehz972 <zoz20042008@gmail.com>"]
 description = "A command-line tool for learning English words with AI-powered explanations using Google Gemini"
@@ -39,10 +39,10 @@ toml = "0.8.8"
 
 # Date and time
 chrono = { version = "0.4", features = ["serde"] }
+tempfile = "3.8"
 
 [dev-dependencies]
 tokio-test = "0.4"
-tempfile = "3.8"
 
 [profile.release]
 strip = true          # Remove debug symbols

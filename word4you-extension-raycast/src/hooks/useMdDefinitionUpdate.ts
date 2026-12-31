@@ -20,7 +20,7 @@ export function useMdDefinitionUpdate(onMdDefinitionUpdated?: () => Promise<void
 
     toast.title = `Updating...`;
 
-    const success = await updateMdDefinitionInVocabulary(
+    const result = await updateMdDefinitionInVocabulary(
       existingTimestamp,
       freshResult.definition.raw_output,
       (message) => {
@@ -28,9 +28,10 @@ export function useMdDefinitionUpdate(onMdDefinitionUpdated?: () => Promise<void
       },
     );
 
-    if (success) {
+    if (result.ok) {
       toast.style = Toast.Style.Success;
       toast.title = "Entry updated";
+      toast.message = result.warning;
 
       if (onMdDefinitionUpdated) {
         await onMdDefinitionUpdated();
@@ -38,6 +39,7 @@ export function useMdDefinitionUpdate(onMdDefinitionUpdated?: () => Promise<void
     } else {
       toast.style = Toast.Style.Failure;
       toast.title = "Failed to update entry";
+      toast.message = result.error;
     }
   };
 

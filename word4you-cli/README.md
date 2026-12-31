@@ -96,6 +96,29 @@ Each combination gets a specialized prompt template:
 ./target/release/word4you --help               # Show help
 ```
 
+## Machine-readable CLI
+
+Raycast and the Tauri sidecar use `word4you --json <command>` for `query`, `compose` (two words required), `save`, `delete`, `update`, and `test`. This replaces `query --raw`. JSON mode never runs setup or opens a prompt. Configure the selected provider for query, compose, and connection testing; notebook mutations only need the notebook settings (for example, `WORD4YOU_VOCABULARY_BASE_DIR`).
+
+```bash
+word4you --json query -- "break the ice"
+word4you --json compose -- resilience overcome
+word4you --json update --content="$markdown" -- "$timestamp"
+```
+
+For a dispatched command, stdout contains one UTF-8 JSON object and a newline:
+
+- Exit `0`: `{"version":1,"command":"save","ok":true,"data":{"git":{"status":"disabled"}}}`.
+- Exit `1`: `{"version":1,"command":"delete","ok":false,"error":{"code":"missing_entry","message":"Entry timestamp not found in vocabulary notebook."}}`.
+
+Progress goes to stderr. Argument parser errors can exit before dispatch and are not JSON. Error codes are `invalid_input`, `configuration`, `provider`, `invalid_provider_output`, `missing_entry`, and `notebook_io`.
+
+`query` returns `text`, `kind`, `translation`, `markdown`, and nullable `definition`, `pronunciation`, `example_en`, `example_zh`, and `tip`. Definitions are required for words and phrases, but sentences may contain only a translation. `compose` returns `word1`, `word2`, `english`, and `chinese`. `test` returns `connected: true` on success.
+
+For query and compose, the CLI prompts Gemini or Qwen for a JSON object containing only the generated content. Rust validates the fields and renders the notebook Markdown itself. The terminal and JSON modes use the same generation path; malformed model content returns `invalid_provider_output` in JSON mode.
+
+`save`, `delete`, and `update` return a `git` object with status `disabled`, `committed`, `synced`, or `failed`. `failed` includes a `warning`: the notebook already changed locally, so refresh it and do not retry the write. A local failure returns an error instead. Delete and update require an exact notebook timestamp.
+
 ## Interactive Mode
 
 When you run `word4you` without any arguments, it enters interactive mode:

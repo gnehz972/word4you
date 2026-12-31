@@ -11,7 +11,7 @@ import { ComposedSentenceDetail } from "./components/ComposedSentenceDetail";
 import { isProviderConfigured } from "./config";
 
 function ComposeWordsView() {
-  const { savedMdDefinitions, isLoadingSaved } = useSavedMdDefinitions();
+  const { savedMdDefinitions, isLoadingSaved, loadSavedMdDefinitions } = useSavedMdDefinitions();
   const { composedSentence, isGenerating, error, currentWords, singleWordsCount, generateSentence } = useComposeWords(
     savedMdDefinitions,
     isLoadingSaved,
@@ -39,6 +39,7 @@ function ComposeWordsView() {
         composedSentence={composedSentence}
         onRegenerate={() => generateSentence(true)}
         onGenerateNewWords={() => generateSentence(false)}
+        onSaved={loadSavedMdDefinitions}
       />
     );
   }

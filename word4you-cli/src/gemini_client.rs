@@ -60,25 +60,13 @@ impl GeminiClient {
 
 #[async_trait::async_trait]
 impl AiClient for GeminiClient {
-    async fn get_text_explanation(&self, text: &str, prompt_template: &str) -> Result<String> {
-        let prompt = prompt_template.replace("[INSERT TEXT HERE]", text);
-
-        let request = GeminiRequest {
-            contents: vec![Content {
-                parts: vec![Part { text: prompt }],
-            }],
-        };
-
-        let url = format!("{}?key={}", self.base_url, self.api_key);
-
-        let response = self.client.post(&url).json(&request).send().await?;
-
-        if !response.status().is_success() {
-            let error_text = response.text().await?;
-            return Err(anyhow!("Gemini API error: {}", error_text));
-        }
-
-        let gemini_response: GeminiResponse = response.json().await?;
+    async fn generate(&self, prompt: &str) -> Result<String> {
+        let gemini_response: GeminiResponse = self
+            .request(prompt)
+            .await?
+            .json()
+            .await
+            .map_err(reqwest::Error::without_url)?;
 
         if let Some(candidate) = gemini_response.candidates.first() {
             if let Some(part) = candidate.content.parts.first() {
@@ -89,28 +77,30 @@ impl AiClient for GeminiClient {
         Err(anyhow!("No response received from Gemini API"))
     }
 
-    async fn test_connection(&self) -> Result<bool> {
+    async fn test_connection(&self) -> Result<()> {
+        self.request("Hello").await?;
+        Ok(())
+    }
+}
+
+impl GeminiClient {
+    async fn request(&self, prompt: &str) -> Result<reqwest::Response> {
         let request = GeminiRequest {
             contents: vec![Content {
                 parts: vec![Part {
-                    text: "Hello".to_string(),
+                    text: prompt.to_owned(),
                 }],
             }],
         };
-
-        let url = format!("{}?key={}", self.base_url, self.api_key);
-
-        let response = self.client.post(&url).json(&request).send().await;
-
-        match response {
-            Ok(resp) => {
-                if resp.status().is_success() {
-                    Ok(true)
-                } else {
-                    Ok(false)
-                }
-            }
-            Err(_) => Ok(false),
-        }
+        Ok(self
+            .client
+            .post(&self.base_url)
+            .timeout(std::time::Duration::from_secs(25))
+            .query(&[("key", &self.api_key)])
+            .json(&request)
+            .send()
+            .await
+            .and_then(reqwest::Response::error_for_status)
+            .map_err(reqwest::Error::without_url)?)
     }
 }

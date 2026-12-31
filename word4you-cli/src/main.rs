@@ -1,14 +1,20 @@
 use anyhow::Result;
 use clap::{Parser, Subcommand};
 use console::{style, Term};
-use text_processor::TextProcessor;
+use notebook::Mutation;
+use std::process::ExitCode;
+use text_processor::{mutate_for_terminal, TextProcessor};
 
 mod ai_client;
+mod cli_contract;
 mod config;
 mod config_manager;
 mod gemini_client;
 mod git_section_sync;
 mod git_utils;
+mod machine;
+mod model_content;
+mod notebook;
 mod prompt_templates;
 mod qwen_client;
 mod text_processor;
@@ -42,7 +48,7 @@ Usage:
   word4you update <timestamp> --content <content>  # Update content (delete entry by timestamp, then save)
 
 Options:
-  --raw                              # Output raw response from API without user interaction
+  --json                             # Emit a non-interactive JSON reply (before the subcommand)
 "#;
 
 #[derive(Parser)]
@@ -50,9 +56,13 @@ Options:
     name = "word4you",
     about = "Learn English words with AI-powered explanations using Google Gemini",
     long_about = INTRO,
-    version = "1.2.1"
+    version
 )]
 struct Cli {
+    /// Emit a non-interactive JSON reply
+    #[arg(long)]
+    json: bool,
+
     #[command(subcommand)]
     command: Option<Commands>,
 }
@@ -63,10 +73,6 @@ enum Commands {
     Query {
         /// The text to learn (word, phrase, or sentence)
         word: String,
-
-        /// Output raw response from API without user interaction
-        #[arg(long)]
-        raw: bool,
     },
 
     /// Save content to vocabulary notebook
@@ -112,8 +118,16 @@ enum Commands {
 }
 
 #[tokio::main]
-async fn main() -> Result<()> {
+async fn main() -> Result<ExitCode> {
     let cli = Cli::parse();
+    if cli.json {
+        return machine::run(cli.command.ok_or_else(|| anyhow::anyhow!("--json requires a subcommand."))?).await;
+    }
+    run_terminal(cli).await?;
+    Ok(ExitCode::SUCCESS)
+}
+
+async fn run_terminal(cli: Cli) -> Result<()> {
     let term = Term::stdout();
 
     // Check if configuration is available
@@ -141,8 +155,8 @@ async fn main() -> Result<()> {
 
     // Handle subcommands
     match &cli.command {
-        Some(Commands::Query { word, raw }) => {
-            if let Err(e) = query_text(&term, word, *raw).await {
+        Some(Commands::Query { word }) => {
+            if let Err(e) = query_text(&term, word).await {
                 eprintln!("❌ Error: {}", e);
                 return Ok(());
             }
@@ -154,19 +168,19 @@ async fn main() -> Result<()> {
             }
         }
         Some(Commands::Save { content }) => {
-            if let Err(e) = save_text(&term, content).await {
+            if let Err(e) = mutate_for_terminal(&Config::load_for_notebook()?, &term, Mutation::Save(content)) {
                 eprintln!("❌ Error: {}", e);
                 return Ok(());
             }
         }
         Some(Commands::Delete { timestamp }) => {
-            if let Err(e) = delete_text(&term, timestamp).await {
+            if let Err(e) = mutate_for_terminal(&Config::load_for_notebook()?, &term, Mutation::Delete(timestamp)) {
                 eprintln!("❌ Error: {}", e);
                 return Ok(());
             }
         }
         Some(Commands::Update { timestamp, content }) => {
-            if let Err(e) = update_text(&term, timestamp, content).await {
+            if let Err(e) = mutate_for_terminal(&Config::load_for_notebook()?, &term, Mutation::Update { timestamp, content }) {
                 eprintln!("❌ Error: {}", e);
                 return Ok(());
             }
@@ -216,54 +230,15 @@ async fn main() -> Result<()> {
     Ok(())
 }
 
-async fn query_text(term: &Term, text: &str, raw: bool) -> anyhow::Result<()> {
+async fn query_text(term: &Term, text: &str) -> anyhow::Result<()> {
     // Validate configuration
     let config = Config::load()?;
 
     // Initialize text processor
-    let processor = TextProcessor::new(config);
+    let processor = TextProcessor::new(config)?;
 
     // Process the text (prompt template is now determined automatically based on classification)
-    processor.process_text(term, text, raw, "").await?;
-
-    Ok(())
-}
-
-async fn save_text(term: &Term, content: &str) -> anyhow::Result<()> {
-    // Validate configuration
-    let config = Config::load()?;
-
-    // Initialize text processor
-    let processor = TextProcessor::new(config);
-
-    // Save the content
-    processor.save_text(term, content)?;
-
-    Ok(())
-}
-
-async fn delete_text(term: &Term, timestamp: &str) -> anyhow::Result<()> {
-    // Validate configuration
-    let config = Config::load()?;
-
-    // Initialize text processor
-    let processor = TextProcessor::new(config);
-
-    // Delete by timestamp
-    processor.delete_text(term, timestamp)?;
-
-    Ok(())
-}
-
-async fn update_text(term: &Term, timestamp: &str, content: &str) -> anyhow::Result<()> {
-    // Validate configuration
-    let config = Config::load()?;
-
-    // Initialize text processor
-    let processor = TextProcessor::new(config);
-
-    // Update the entry (delete by timestamp, then save)
-    processor.update_text(term, timestamp, content)?;
+    processor.process_text(term, text).await?;
 
     Ok(())
 }
@@ -273,12 +248,11 @@ async fn compose_sentence(_term: &Term, word1: &str, word2: &str) -> anyhow::Res
     let config = Config::load()?;
 
     // Initialize text processor
-    let processor = TextProcessor::new(config);
+    let processor = TextProcessor::new(config)?;
 
     // Compose a sentence using both words
-    let result = processor.compose_sentence(word1, word2).await?;
+    let result = model_content::composition_markdown(&processor.compose_sentence(word1, word2).await?);
 
-    // Print result directly (for CLI parsing)
     println!("{}", result);
 
     Ok(())
@@ -292,7 +266,7 @@ async fn interactive_compose_mode(term: &Term) -> anyhow::Result<()> {
     let config = Config::load()?;
 
     // Initialize text processor
-    let processor = TextProcessor::new(config.clone());
+    let processor = TextProcessor::new(config.clone())?;
 
     term.write_line(
         &style("✍️  Welcome to Word4You Compose Mode!")
@@ -347,7 +321,7 @@ async fn interactive_compose_mode(term: &Term) -> anyhow::Result<()> {
         ))?;
 
         // Generate sentence
-        let result = processor.compose_sentence(word1, word2).await?;
+        let result = model_content::composition_markdown(&processor.compose_sentence(word1, word2).await?);
 
         // Display result
         term.write_line(&style("=".repeat(50)).blue().to_string())?;
@@ -454,18 +428,14 @@ async fn interactive_compose_mode(term: &Term) -> anyhow::Result<()> {
 
 async fn test_api_connection(term: &Term) -> anyhow::Result<()> {
     let config = Config::load()?;
-    let processor = TextProcessor::new(config);
+    let processor = TextProcessor::new(config)?;
 
     term.write_line("🔍 Testing API connection...")?;
 
     match processor.test_api_connection().await {
-        Ok(true) => {
+        Ok(()) => {
             term.write_line(&style("✅ API connection successful").green().to_string())?;
             Ok(())
-        }
-        Ok(false) => {
-            term.write_line(&style("❌ API connection failed").red().to_string())?;
-            return Ok(());
         }
         Err(e) => {
             term.write_line(&format!("❌ API connection error: {}", e))?;
@@ -490,7 +460,7 @@ async fn interactive_mode(term: &Term) -> anyhow::Result<()> {
     let config = Config::load()?;
 
     // Initialize text processor
-    let processor = TextProcessor::new(config);
+    let processor = TextProcessor::new(config)?;
 
     term.write_line(
         &style("🎯 Welcome to Word4You Interactive Mode!")
@@ -528,7 +498,7 @@ async fn interactive_mode(term: &Term) -> anyhow::Result<()> {
         }
 
         // Process the text using the new classification system
-        if let Err(e) = processor.process_text(term, &input_text, false, "").await {
+        if let Err(e) = processor.process_text(term, &input_text).await {
             term.write_line(&format!("❌ Error processing text '{}': {}", input_text, e))?;
             term.write_line("Please try again with different text.")?;
             continue;

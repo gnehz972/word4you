@@ -1,4 +1,5 @@
-import { spawnSync, spawn } from "child_process";
+import { execFile, spawnSync } from "child_process";
+import { createInterface } from "readline";
 
 // Clean up error message from CLI output
 function cleanErrorMessage(message: string): string {
@@ -57,58 +58,44 @@ export function executeCliCommand(
   return stdout;
 }
 
-// Execute a CLI command with streaming output via callback and promise completion
-export function executeCliWithStatusUpdate(
+export function executeMachineCli(
   executablePath: string,
   args: string[],
   options: {
-    cwd?: string;
-    env?: NodeJS.ProcessEnv;
+    env: NodeJS.ProcessEnv;
     onStatusUpdate?: (message: string) => void;
-  } = {},
-): Promise<boolean> {
-  return new Promise((resolve) => {
-    // Use spawn for better control over arguments and streaming
-    const childProcess = spawn(executablePath, args, {
-      cwd: options.cwd || process.cwd(),
-      env: options.env || process.env,
-      stdio: ["pipe", "pipe", "pipe"], // Enable piping for all streams
-    });
-
-    // Stream stdout data as it comes
-    childProcess.stdout.on("data", (data: Buffer) => {
-      const chunk = data.toString("utf8");
-
-      if (options.onStatusUpdate) {
-        // Send each line as it comes, trimming whitespace
-        const lines = chunk.split("\n").filter((line) => line.trim());
-        lines.forEach((line) => options.onStatusUpdate!(line.trim()));
-      }
-    });
-
-    // Stream stderr data as it comes
-    childProcess.stderr.on("data", (data: Buffer) => {
-      const chunk = data.toString("utf8");
-
-      if (options.onStatusUpdate) {
-        // Send error lines as they come
-        const lines = chunk.split("\n").filter((line) => line.trim());
-        lines.forEach((line) => options.onStatusUpdate!(`Error: ${line.trim()}`));
-      }
-    });
-
-    // Handle process completion
-    childProcess.on("close", (code) => {
-      resolve(code === 0);
-    });
-
-    // Handle process errors
-    childProcess.on("error", (error) => {
-      if (options.onStatusUpdate) {
-        options.onStatusUpdate(`Error: ${error.message}`);
-      }
-
-      resolve(false);
-    });
+  },
+): Promise<{ stdout: string; exitCode: number }> {
+  return new Promise((resolve, reject) => {
+    const child = execFile(
+      executablePath,
+      args,
+      { env: options.env, encoding: "utf8", timeout: 30000 },
+      (error, stdout) => {
+        if (!error) {
+          resolve({ stdout, exitCode: 0 });
+        } else if (typeof error.code === "number") {
+          resolve({ stdout, exitCode: error.code });
+        } else if (error.killed) {
+          reject(
+            new Error(
+              "Word4You CLI timed out or exceeded its output limit. Check the notebook before retrying a write.",
+            ),
+          );
+        } else if (error.signal) {
+          reject(new Error(`Word4You CLI was interrupted (${error.signal}).`));
+        } else {
+          reject(new Error(`Could not run Word4You CLI (${error.code ?? "process error"}).`));
+        }
+      },
+    );
+    child.stdin?.end();
+    const onStatusUpdate = options.onStatusUpdate;
+    if (child.stderr && onStatusUpdate) {
+      const progress = createInterface({ input: child.stderr, crlfDelay: Infinity });
+      progress.on("line", (line) => {
+        if (line.trim()) onStatusUpdate(line);
+      });
+    }
   });
 }

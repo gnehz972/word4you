@@ -1,17 +1,19 @@
 import { Detail, ActionPanel, Action, Icon, showToast, Toast } from "@raycast/api";
-import { ComposedSentence } from "../hooks/useComposeWords";
+import { ComposedSentence } from "../services/cliContract";
 import { saveMdDefinitionToVocabulary } from "../services/mdDefinitionService";
 
 interface ComposedSentenceDetailProps {
   composedSentence: ComposedSentence;
   onRegenerate: () => void;
   onGenerateNewWords: () => void;
+  onSaved: () => Promise<void>;
 }
 
 export function ComposedSentenceDetail({
   composedSentence,
   onRegenerate,
   onGenerateNewWords,
+  onSaved,
 }: ComposedSentenceDetailProps) {
   const markdown = `
 # ${composedSentence.word1} + ${composedSentence.word2}
@@ -28,24 +30,18 @@ export function ComposedSentenceDetail({
 
 - ${composedSentence.chinese}`;
 
-    await showToast({
+    const toast = await showToast({
       style: Toast.Style.Animated,
       title: "Saving sentence...",
     });
 
-    const success = await saveMdDefinitionToVocabulary(content);
-
-    if (success) {
-      await showToast({
-        style: Toast.Style.Success,
-        title: "Sentence saved!",
-      });
-    } else {
-      await showToast({
-        style: Toast.Style.Failure,
-        title: "Failed to save sentence",
-      });
-    }
+    const result = await saveMdDefinitionToVocabulary(content, (message) => {
+      toast.message = message;
+    });
+    toast.style = result.ok ? Toast.Style.Success : Toast.Style.Failure;
+    toast.title = result.ok ? "Sentence saved!" : "Failed to save sentence";
+    toast.message = result.ok ? result.warning : result.error;
+    if (result.ok) await onSaved();
   };
 
   return (

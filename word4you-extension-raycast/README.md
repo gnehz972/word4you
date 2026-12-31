@@ -34,6 +34,12 @@ Raycast extension for quick/enriched UI interaction with the word4you CLI.
 - Either a Gemini API key or Qwen API key
 - Git(Optional)
 
+## CLI release pairing
+
+The extension uses the [JSON CLI contract](../word4you-cli/README.md#machine-readable-cli) and pins release `v2.0.0`. When updating the CLI, verify the release tag, reported version, and SHA-256 hashes for both macOS architectures in [`src/config.ts`](./src/config.ts). If Git fails after a local notebook change, the extension refreshes the notebook and shows a warning instead of retrying.
+
+Run the contract tests with `npm test` on Node.js 22.18 or later.
+
 ## Functionality
 
 1. **Query Explanations**: Support for words, phrases, and sentences in multiple languages
